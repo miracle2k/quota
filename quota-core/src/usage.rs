@@ -15,8 +15,25 @@ pub struct UsageWindow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LimitResets {
+    /// Total across all scopes, including model-specific resets.
     pub available: u32,
     /// When the soonest-expiring reset lapses, when the provider says.
+    pub expires_at: Option<i64>,
+    /// A breakdown when some resets are restricted to a model. These counts
+    /// are included in `available`, not additional resets. Empty when the
+    /// provider reports only general resets or no breakdown.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<LimitResetGroup>,
+}
+
+/// Resets with the same coverage, counted separately so a model-only reset
+/// cannot be mistaken for a reset of all weekly usage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitResetGroup {
+    /// Model name, such as `Fable`; `None` for general resets.
+    pub label: Option<String>,
+    pub available: u32,
     pub expires_at: Option<i64>,
 }
 

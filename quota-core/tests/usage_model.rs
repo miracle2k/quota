@@ -94,3 +94,13 @@ fn a_real_number_always_wins_over_the_note() {
     };
     assert_eq!(usage.compact_token().as_deref(), Some("Credit 64%"));
 }
+
+#[test]
+fn reset_totals_without_a_scope_breakdown_still_deserialize() {
+    let raw = serde_json::json!({ "available": 2, "expiresAt": null });
+    let resets: quota_core::usage::LimitResets =
+        serde_json::from_value(raw.clone()).expect("legacy resets");
+
+    assert!(resets.groups.is_empty());
+    assert_eq!(serde_json::to_value(resets).expect("json"), raw);
+}

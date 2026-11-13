@@ -33,12 +33,11 @@ pub fn usage_detail(usage: &ProviderUsage, now: i64) -> Option<String> {
         .collect();
     let has_windows = !parts.is_empty();
 
-    if let Some(resets) = usage
-        .resets
-        .as_ref()
-        .and_then(|resets| resets_detail(resets, now))
-    {
-        parts.push(resets);
+    if let Some(resets) = usage.resets.as_ref() {
+        parts.extend(
+            reset_groups(resets)
+                .filter_map(|(label, count, expiry)| resets_detail(label, count, expiry, now)),
+        );
     }
     if let Some(balance) = &usage.balance {
         parts.push(format!("{} balance", balance.display()));
@@ -207,9 +206,11 @@ fn append_usage_lines(
     }
 
     if let Some(resets) = usage.resets.as_ref() {
-        if let Some(detail) = resets_line(resets, now, color) {
-            wrote_detail = true;
-            append_detail_line(output, indent, detail);
+        for (label, count, expiry) in reset_groups(resets) {
+            if let Some(detail) = resets_line(label, count, expiry, now, color) {
+                wrote_detail = true;
+                append_detail_line(output, indent, detail);
+            }
         }
     }
 
@@ -239,26 +240,31 @@ fn append_usage_lines(
     }
 }
 
-fn resets_line(resets: &LimitResets, now: i64, color: bool) -> Option<String> {
-    if resets.available == 0 {
-        return None;
-    }
+/// A provider with a scope breakdown renders each group instead of its total,
+/// so model-only resets are never presented as general resets or counted twice.
+fn reset_groups(resets: &LimitResets) -> impl Iterator<Item = (Option<&str>, u32, Option<i64>)> {
+    let total = resets
+        .groups
+        .is_empty()
+        .then_some((None, resets.available, resets.expires_at));
+    total.into_iter().chain(
+        resets
+            .groups
+            .iter()
+            .map(|group| (group.label.as_deref(), group.available, group.expires_at)),
+    )
+}
 
-    let mut detail = paint(
-        &format!(
-            "{} {} available",
-            resets.available,
-            if resets.available == 1 {
-                "reset"
-            } else {
-                "resets"
-            }
-        ),
-        "1;36",
-        color,
-    );
-    if let Some(expires_at) = resets.expires_at {
-        let which = if resets.available == 1 {
+fn resets_line(
+    label: Option<&str>,
+    count: u32,
+    expires_at: Option<i64>,
+    now: i64,
+    color: bool,
+) -> Option<String> {
+    let mut detail = paint(&resets_available(label, count)?, "1;36", color);
+    if let Some(expires_at) = expires_at {
+        let which = if count == 1 {
             "expires"
         } else {
             "next expires"
@@ -510,22 +516,28 @@ pub fn shorten_home(path: &str) -> String {
     }
 }
 
-/// "2 resets available (next expires in 6d 4h)". Nothing for zero, since a
-/// line per account saying so would only be noise. This summary is retained
-/// for the visibility decision; normal terminal output renders it separately.
-fn resets_detail(resets: &LimitResets, now: i64) -> Option<String> {
-    let count = resets.available;
+/// Label the count with its scope, omitting zero counts from text output.
+fn resets_available(label: Option<&str>, count: u32) -> Option<String> {
     if count == 0 {
         return None;
     }
 
-    let available = if count == 1 {
-        "1 reset available".to_string()
-    } else {
-        format!("{} resets available", count)
-    };
+    let label = label.map(|label| format!("{} ", label)).unwrap_or_default();
+    let noun = if count == 1 { "reset" } else { "resets" };
+    Some(format!("{} {}{} available", count, label, noun))
+}
 
-    Some(match resets.expires_at {
+/// "2 Fable resets available (next expires in 6d 4h)". This summary is retained
+/// for the visibility decision; normal terminal output renders it separately.
+fn resets_detail(
+    label: Option<&str>,
+    count: u32,
+    expires_at: Option<i64>,
+    now: i64,
+) -> Option<String> {
+    let available = resets_available(label, count)?;
+
+    Some(match expires_at {
         Some(expires_at) => {
             let which = if count == 1 {
                 "expires"

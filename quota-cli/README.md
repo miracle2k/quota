@@ -29,7 +29,9 @@ Claude  default  me@example.com
 
 Claude  work     work@example.com
         Wk 12% left · resets in 2d 4h
+        Wk Fable 24% left · resets in 2d 4h
         1 reset available · expires in 9d 2h
+        3 Fable resets available · next expires in 120d
 
 Codex   default  me@example.com
         5h 100% left · resets in 4h 59m
@@ -49,6 +51,8 @@ Z.ai    default  email unavailable
 ```
 
 The first line identifies the provider, account label, and email. Each quota window and banked reset has its own indented line, so long reports do not wrap into each other. Percentages are what you have left, not what you have used. Reset times show when a provider reports one, and Kiro currently does not. Banked limit resets show when an account has at least one, see [Limit resets](#limit-resets).
+
+For Claude, `Wk` is the shared weekly allowance and `Wk Fable` is the separate Fable allowance, when reported. Each percentage is relative to its own allowance. Fable use is subject to both weekly limits, so these percentages are not added together. The Fable row has its own reset time. See [Claude's usage limits](https://support.claude.com/en/articles/11647753-how-do-usage-and-length-limits-work).
 
 Interactive terminals use color: remaining quota is green, yellow, or red; account details and timing are dimmed. Redirected output stays plain. Set `NO_COLOR` or `CLICOLOR=0` to disable color, or `CLICOLOR_FORCE=1` to force it.
 
@@ -111,6 +115,21 @@ quota-cli usage --json
 ```
 
 Every record has every field. `status` is `ok`, `not_configured` (no login here, or one with no usage to measure), or `error`. `label` is the name the account is shown under: a label you gave it, a claude-swap alias, or its email address, and `null` for the login the provider's CLI uses now. `sources` lists every place the account was found: `current`, `quota-cli`, `config`, `codexbar`, `claude-swap`. `resets` is `null` when the provider has no such thing or did not say.
+
+Claude's Fable allowance adds a `windows` entry labeled `Wk Fable`. When Claude reports Fable reset grants, `resets` also includes a scope breakdown:
+
+```json
+{
+  "available": 4,
+  "expiresAt": 1794067200,
+  "groups": [
+    { "label": null, "available": 1, "expiresAt": 1794067200 },
+    { "label": "Fable", "available": 3, "expiresAt": 1804579200 }
+  ]
+}
+```
+
+The top-level `available` remains the total across all scopes, and `expiresAt` is the soonest expiry. Counts in `groups` are already included in that total. A `null` group label means general resets; `Fable` means resets restricted to Fable's weekly usage. Each group has its own soonest expiry. `groups` is omitted when only general resets are reported. Zero counts remain available in JSON but are hidden in text output.
 
 The command exits non-zero only when no login at all could report, since one signed-out provider on an otherwise working machine is not a failure.
 
@@ -228,7 +247,9 @@ Codex and Claude can each bank one-time resets that refill a usage window when y
 - Codex reports the count in the same usage call, as `rate_limit_reset_credits`. When the count is above zero, `quota-cli` reads the list of resets (`GET /wham/rate-limit-reset-credits`) for their expiry dates.
 - Claude reports resets per grant, with an end date, in the usage call when it asks for them (`cedar_ember=1`). The API only answers that part for a client whose user agent starts with `claude-cli/`, so the Claude usage call sends `claude-cli/<version> (external, cli) quota/<version>`. Any other user agent gets `ineligible_reason: "surface"`, which `quota-cli` treats as unknown, not as zero.
 
-`quota-cli` only reads these. Using a reset stays with the provider's own CLI.
+Claude's general resets and Fable resets appear on separate lines, with a separate count and expiry for each. A Fable reset restores weekly usage spent on Fable and refills the five-hour window if the account has one. Weekly usage spent on other models stays used. The parser uses each grant's `clears` list to distinguish these, because a Fable grant can also have `type: "full"`.
+
+`quota-cli` only reads these. Redeem Claude resets in **Settings > Usage** on Claude's website or apps; see [What is a limit reset?](https://support.claude.com/en/articles/17007452-what-is-a-limit-reset). Use Codex's own tools to redeem Codex resets.
 
 ## Herdr plugin
 

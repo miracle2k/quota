@@ -29,10 +29,7 @@ pub fn normalize_usage_response(raw: &Value, account_label: Option<String>) -> P
     ProviderUsage {
         provider: "codex".to_string(),
         account_label: label,
-        windows: vec![
-            window_from(primary, "5h"),
-            window_from(secondary, "Wk"),
-        ],
+        windows: vec![window_from(primary, "5h"), window_from(secondary, "Wk")],
         note: None,
         resets: limit_resets(raw),
         balance: None,
@@ -50,6 +47,7 @@ fn limit_resets(raw: &Value) -> Option<LimitResets> {
     Some(LimitResets {
         available: u32::try_from(count).unwrap_or(u32::MAX),
         expires_at: None,
+        groups: Vec::new(),
     })
 }
 
@@ -255,5 +253,6 @@ pub fn reset_credits_from(raw: &Value, now: i64) -> Option<LimitResets> {
     Some(LimitResets {
         available,
         expires_at,
+        groups: Vec::new(),
     })
 }

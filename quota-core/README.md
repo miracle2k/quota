@@ -25,6 +25,8 @@ Every reader is read-only. None of them refresh, rewrite, or rotate the files th
 
 Most of these APIs report how much has been *used*, not how much is left. Claude sends `utilization`, Codex `used_percent`, Cursor `totalPercentUsed`. `UsageWindow::remaining_percent` is always remaining, so every normalizer inverts and every provider has a test locking the direction.
 
+Claude also reports a separate Fable weekly allowance, normalized as `Wk Fable` after the shared windows. `LimitResets::available` counts all banked resets; when some have model-specific coverage, `groups` breaks down that total with a label, count, and expiry per scope. A group without a label contains general resets. Group counts are included in the total, not added to it.
+
 Tokens never reach a log or a `Debug` output. Each credential struct has a hand-written `Debug` that redacts, and parse failures carry only a line and column, because serde's own message can quote the input it failed on.
 
 This crate exists to serve Quota, and its API moves when Quota needs it to. Pin a version.

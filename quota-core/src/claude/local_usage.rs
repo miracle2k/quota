@@ -1,7 +1,7 @@
 //! Fetch Claude usage with the locally stored Claude Code token and normalize
 //! the response into the shared usage model.
 
-use crate::usage::{LimitResets, ProviderUsage, UsageWindow};
+use crate::usage::{LimitResetGroup, LimitResets, ProviderUsage, UsageWindow};
 use serde_json::Value;
 
 use super::local::{read_local_credentials, LocalClaudeCredentials, LocalCredentialError};
@@ -21,21 +21,59 @@ pub(crate) const USER_AGENT: &str = concat!(
     env!("CARGO_PKG_VERSION")
 );
 
-/// Convert the raw usage payload into the two windows the sidebar shows, plus
-/// any banked limit resets. Model-specific blocks in the response are
-/// deliberately ignored.
+/// Convert the raw usage payload into the shared windows, the separate Fable
+/// weekly allowance when reported, and banked resets grouped by coverage.
+/// The compact sidebar still displays at most two windows.
 pub fn normalize_usage_response(raw: &Value, account_label: Option<String>) -> ProviderUsage {
+    let mut windows = vec![
+        window_from("5h", raw.get("five_hour")),
+        window_from("Wk", raw.get("seven_day")),
+    ];
+    if let Some(fable) = fable_window(raw) {
+        windows.push(fable);
+    }
+
     ProviderUsage {
         provider: "claude".to_string(),
         account_label,
-        windows: vec![
-            window_from("5h", raw.get("five_hour")),
-            window_from("Wk", raw.get("seven_day")),
-        ],
+        windows,
         note: None,
         resets: limit_resets(raw.get("cedar_ember")),
         balance: None,
     }
+}
+
+/// Current responses put Fable in `limits[]`, with `percent` rather than
+/// `utilization`. Prefer that measurement over the older top-level windows.
+/// `is_active` marks the currently binding limit, not whether it exists.
+fn fable_window(raw: &Value) -> Option<UsageWindow> {
+    let scoped = raw
+        .get("limits")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|limit| {
+            limit.get("kind").and_then(Value::as_str) == Some("weekly_scoped")
+                && limit.pointer("/scope/surface").is_none_or(Value::is_null)
+                && limit
+                    .pointer("/scope/model/display_name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|name| name.eq_ignore_ascii_case("Fable"))
+        })
+        .find_map(|limit| {
+            Some(UsageWindow {
+                label: "Wk Fable".to_string(),
+                remaining_percent: Some(remaining_percent(limit.get("percent"))?),
+                reset_at: limit.get("resets_at").and_then(parse_timestamp),
+            })
+        });
+
+    scoped.or_else(|| {
+        ["seven_day_fable", "seven_day_overage_included"]
+            .into_iter()
+            .map(|key| window_from("Wk Fable", raw.get(key)))
+            .find(|window| window.remaining_percent.is_some())
+    })
 }
 
 /// Count the banked limit resets in the `cedar_ember` block, the API's name for
@@ -51,10 +89,36 @@ fn limit_resets(block: Option<&Value>) -> Option<LimitResets> {
         return None;
     }
 
-    let mut available: u32 = 0;
-    let mut expires_at: Option<i64> = None;
+    let mut general = LimitResetGroup {
+        label: None,
+        available: 0,
+        expires_at: None,
+    };
+    let mut fable = LimitResetGroup {
+        label: Some("Fable".to_string()),
+        ..general.clone()
+    };
+    let mut has_fable = false;
     let grants = block.get("grants").and_then(Value::as_array);
     for grant in grants.into_iter().flatten() {
+        // `type: "full"` also appears on Fable grants. Coverage comes from
+        // `clears`: a full weekly reset includes `seven_day`, while a Fable
+        // reset only restores the model allowance (and possibly the session).
+        let clears = grant.get("clears").and_then(Value::as_array);
+        let clears_window = |key: &str| {
+            clears
+                .into_iter()
+                .flatten()
+                .any(|value| value.as_str() == Some(key))
+        };
+        let group = if !clears_window("seven_day")
+            && (clears_window("seven_day_overage_included") || clears_window("seven_day_fable"))
+        {
+            has_fable = true;
+            &mut fable
+        } else {
+            &mut general
+        };
         let left = grant
             .get("resets_left")
             .and_then(Value::as_u64)
@@ -62,15 +126,26 @@ fn limit_resets(block: Option<&Value>) -> Option<LimitResets> {
         if left == 0 {
             continue;
         }
-        available = available.saturating_add(u32::try_from(left).unwrap_or(u32::MAX));
+        group.available = group
+            .available
+            .saturating_add(u32::try_from(left).unwrap_or(u32::MAX));
         if let Some(ends_at) = grant.get("ends_at").and_then(parse_timestamp) {
-            expires_at = Some(expires_at.map_or(ends_at, |soonest| soonest.min(ends_at)));
+            group.expires_at = Some(
+                group
+                    .expires_at
+                    .map_or(ends_at, |soonest| soonest.min(ends_at)),
+            );
         }
     }
 
     Some(LimitResets {
-        available,
-        expires_at,
+        available: general.available.saturating_add(fable.available),
+        expires_at: general.expires_at.into_iter().chain(fable.expires_at).min(),
+        groups: if has_fable {
+            vec![general, fable]
+        } else {
+            Vec::new()
+        },
     })
 }
 
@@ -84,15 +159,18 @@ fn parse_timestamp(value: &Value) -> Option<i64> {
 fn window_from(label: &str, block: Option<&Value>) -> UsageWindow {
     UsageWindow {
         label: label.to_string(),
-        remaining_percent: block
-            .and_then(|item| item.get("utilization"))
-            .and_then(Value::as_f64)
-            .filter(|used| used.is_finite())
-            .map(|used| (100.0 - used.round()).clamp(0.0, 100.0) as i32),
+        remaining_percent: remaining_percent(block.and_then(|item| item.get("utilization"))),
         reset_at: block
             .and_then(|item| item.get("resets_at"))
             .and_then(parse_timestamp),
     }
+}
+
+fn remaining_percent(value: Option<&Value>) -> Option<i32> {
+    value
+        .and_then(Value::as_f64)
+        .filter(|used| used.is_finite())
+        .map(|used| (100.0 - used.round()).clamp(0.0, 100.0) as i32)
 }
 
 #[derive(Debug)]

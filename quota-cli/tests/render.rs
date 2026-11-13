@@ -42,7 +42,10 @@ fn a_window_with_a_reset_shows_how_long_is_left() {
 #[test]
 fn a_window_without_a_reset_shows_only_the_percent() {
     let report = usage(vec![window("Credits", Some(100), None)], None);
-    assert_eq!(usage_detail(&report, NOW).as_deref(), Some("Credits 100% left"));
+    assert_eq!(
+        usage_detail(&report, NOW).as_deref(),
+        Some("Credits 100% left")
+    );
 }
 
 #[test]
@@ -144,6 +147,7 @@ fn with_resets(usage: ProviderUsage, available: u32, expires_at: Option<i64>) ->
         resets: Some(LimitResets {
             available,
             expires_at,
+            groups: Vec::new(),
         }),
         ..usage
     }
@@ -178,6 +182,100 @@ fn a_single_reset_without_a_date_reads_in_the_singular() {
 fn zero_resets_add_nothing_to_the_line() {
     let report = with_resets(usage(vec![window("Wk", Some(40), None)], None), 0, None);
     assert_eq!(usage_detail(&report, NOW).as_deref(), Some("Wk 40% left"));
+}
+
+#[test]
+fn claude_fable_usage_and_resets_are_separate_in_text_and_json() {
+    use quota_core::claude::local_usage::normalize_usage_response;
+    use serde_json::json;
+
+    let weekly_at = NOW + 3 * 86_400;
+    let general_at = NOW + 6 * 86_400;
+    let fable_at = NOW + 30 * 86_400;
+    let stamp = |at| {
+        chrono::DateTime::from_timestamp(at, 0)
+            .unwrap()
+            .to_rfc3339()
+    };
+    let raw = json!({
+        "seven_day": { "utilization": 60, "resets_at": stamp(weekly_at) },
+        "limits": [{
+            "kind": "weekly_scoped", "percent": 80,
+            "scope": { "model": { "display_name": "Fable" } },
+            "resets_at": stamp(weekly_at)
+        }],
+        "cedar_ember": { "grants": [
+            { "resets_left": 1, "clears": ["seven_day", "seven_day_overage_included"], "ends_at": stamp(general_at) },
+            { "resets_left": 2, "type": "full", "clears": ["seven_day_overage_included"], "ends_at": stamp(fable_at) }
+        ] }
+    });
+    let usage = normalize_usage_response(&raw, None);
+    assert_eq!(
+        usage_detail(&usage, NOW).as_deref(),
+        Some("Wk 40% left (resets in 3d) · Wk Fable 20% left (resets in 3d) · 1 reset available (expires in 6d) · 2 Fable resets available (next expires in 30d)")
+    );
+    let account = AccountReport {
+        provider: "claude",
+        label: None,
+        email: Some("me@example.com".to_string()),
+        sources: vec![Source::Current],
+        result: Ok(usage),
+    };
+
+    assert_eq!(
+        usage_report(&[&account], NOW, false),
+        "Claude  default  me@example.com\n\
+         \x20       Wk 40% left · resets in 3d\n\
+         \x20       Wk Fable 20% left · resets in 3d\n\
+         \x20       1 reset available · expires in 6d\n\
+         \x20       2 Fable resets available · next expires in 30d\n"
+    );
+    let value = serde_json::to_value(usage_record(&account)).expect("json");
+    assert_eq!(
+        value["windows"][2],
+        json!({
+            "label": "Wk Fable", "remainingPercent": 20, "resetAt": weekly_at
+        })
+    );
+    assert_eq!(
+        value["resets"],
+        json!({
+            "available": 3,
+            "expiresAt": general_at,
+            "groups": [
+                { "label": null, "available": 1, "expiresAt": general_at },
+                { "label": "Fable", "available": 2, "expiresAt": fable_at }
+            ]
+        })
+    );
+    let colored = usage_report(&[&account], NOW, true);
+    assert!(colored.contains("\x1b[1mWk Fable\x1b[0m"));
+    assert!(colored.contains("\x1b[1;36m2 Fable resets available\x1b[0m"));
+}
+
+#[test]
+fn fable_resets_alone_keep_an_account_visible_without_a_general_reset_line() {
+    use quota_core::claude::local_usage::normalize_usage_response;
+    use serde_json::json;
+
+    for count in [0, 1, 2] {
+        let raw = json!({ "cedar_ember": { "grants": [{
+            "resets_left": count, "clears": ["seven_day_overage_included"]
+        }] } });
+        let account = AccountReport {
+            provider: "claude",
+            ..report(None, Ok(normalize_usage_response(&raw, None)))
+        };
+        assert_eq!(shown_in_text(&account, NOW, false, false), count > 0);
+        let rendered = usage_report(&[&account], NOW, false);
+        assert!(!rendered.contains("1 reset available"));
+        assert!(!rendered.contains("2 resets available"));
+        match count {
+            0 => assert!(!rendered.contains("Fable reset")),
+            1 => assert!(rendered.contains("1 Fable reset available")),
+            _ => assert!(rendered.contains("2 Fable resets available")),
+        }
+    }
 }
 
 #[test]
