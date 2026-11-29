@@ -4,8 +4,12 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+## quota-cli 0.2.6 - November 29, 2026
+
 ### 🖥️ quota-cli
 
+- `usage --json` gives repeated quota-window labels distinct names within each account, preserving every percentage and reset timestamp. Codex can return two weekly limits; these now appear as `Wk` and `Wk (2)`. Numbered labels avoid names already present in the report, so JSON consumers can use them directly.
+- CLI releases include a native Linux ARM64 archive, in addition to Linux x86-64 and Windows x86-64.
 - `usage` now prints compact account rows: a provider, account label, and email on the first line, followed by one indented line per quota window and a separate line for banked reset credits. Terminal output uses color for quota health and stays plain when redirected, or with `NO_COLOR` / `CLICOLOR=0`.
 - `usage` leaves out providers you are not signed into, and logins with nothing to show. `--all` lists them again, with the reason.
 - `usage --json` now has one record per account, including the ones without a login, with `status` (`ok`, `not_configured`, `error`), `label`, `email`, `sources`, `resets`, and `error` on every record.

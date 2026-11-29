@@ -7,6 +7,7 @@
 use crate::accounts::{AccountReport, ListedAccount, Login, Store};
 use quota_core::usage::{Balance, LimitResets, ProviderUsage, UsageWindow};
 use serde::Serialize;
+use std::collections::{HashMap, HashSet};
 
 /// Render one provider's detail line: every window that reports a percent,
 /// plus how long until it rolls over when the provider tells us, any banked
@@ -351,7 +352,9 @@ pub struct UsageRecord<'a> {
     /// `ok`, `not_configured`, or `error`.
     pub status: &'static str,
     pub account_label: Option<&'a str>,
-    pub windows: &'a [UsageWindow],
+    /// Labels are unique within this account, including when two provider
+    /// limits have the same duration. Order and measurements are preserved.
+    pub windows: Vec<UsageWindow>,
     pub note: Option<&'a str>,
     pub resets: Option<&'a LimitResets>,
     pub balance: Option<&'a Balance>,
@@ -366,7 +369,7 @@ pub fn usage_record(report: &AccountReport) -> UsageRecord<'_> {
         sources: report.sources.iter().map(|source| source.name()).collect(),
         status: "ok",
         account_label: None,
-        windows: &[],
+        windows: Vec::new(),
         note: None,
         resets: None,
         balance: None,
@@ -375,7 +378,7 @@ pub fn usage_record(report: &AccountReport) -> UsageRecord<'_> {
     match &report.result {
         Ok(usage) => UsageRecord {
             account_label: usage.account_label.as_deref(),
-            windows: &usage.windows,
+            windows: json_windows(&usage.windows),
             note: usage.note.as_deref(),
             resets: usage.resets.as_ref(),
             balance: usage.balance.as_ref(),
@@ -391,6 +394,34 @@ pub fn usage_record(report: &AccountReport) -> UsageRecord<'_> {
             ..base
         },
     }
+}
+
+/// JSON consumers can identify a window by its label. Duration labels alone
+/// need not be unique: Codex's primary and secondary limits can both be Wk.
+/// Number repeats in provider order, reserving every original label first so
+/// a generated name never collides with another real limit.
+fn json_windows(windows: &[UsageWindow]) -> Vec<UsageWindow> {
+    let mut reserved: HashSet<String> = windows.iter().map(|window| window.label.clone()).collect();
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    windows
+        .iter()
+        .map(|window| {
+            let mut rendered = window.clone();
+            let count = counts.entry(window.label.as_str()).or_default();
+            *count += 1;
+            if *count > 1 {
+                loop {
+                    let label = format!("{} ({})", window.label, count);
+                    if reserved.insert(label.clone()) {
+                        rendered.label = label;
+                        break;
+                    }
+                    *count += 1;
+                }
+            }
+            rendered
+        })
+        .collect()
 }
 
 /// `accounts list` as text: each account's name, then one line per login of
