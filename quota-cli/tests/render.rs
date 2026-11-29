@@ -446,6 +446,89 @@ fn json_records_keep_every_field_and_say_why_a_login_has_no_numbers() {
 }
 
 #[test]
+fn json_keeps_both_codex_weekly_limits_with_distinct_labels() {
+    use quota_core::codex::local_usage::normalize_usage_response;
+    use serde_json::json;
+
+    let raw = json!({"rate_limit": {
+        "primary_window": {"used_percent": 60, "limit_window_seconds": 604800, "reset_at": NOW + 3600},
+        "secondary_window": {"used_percent": 40, "limit_window_seconds": 604800, "reset_at": NOW + 7200}
+    }});
+    let account = AccountReport {
+        provider: "codex",
+        ..report(None, Ok(normalize_usage_response(&raw, None)))
+    };
+    let value = serde_json::to_value(usage_record(&account)).expect("json");
+    assert_eq!(
+        value["windows"],
+        json!([
+            {"label": "Wk", "remainingPercent": 40, "resetAt": NOW + 3600},
+            {"label": "Wk (2)", "remainingPercent": 60, "resetAt": NOW + 7200}
+        ])
+    );
+}
+
+#[test]
+fn json_window_suffixes_reserve_existing_labels_and_keep_unknown_values() {
+    for (labels, expected) in [
+        (vec!["Wk", "Wk", "Wk (2)"], vec!["Wk", "Wk (3)", "Wk (2)"]),
+        (
+            vec!["Wk", "Wk (2)", "Wk", "Wk", "Wk (3)"],
+            vec!["Wk", "Wk (2)", "Wk (4)", "Wk (5)", "Wk (3)"],
+        ),
+    ] {
+        let account = report(
+            None,
+            Ok(usage(
+                labels
+                    .iter()
+                    .map(|label| window(label, None, None))
+                    .collect(),
+                None,
+            )),
+        );
+        let value = serde_json::to_value(usage_record(&account)).expect("json");
+        for (index, label) in expected.iter().enumerate() {
+            assert_eq!(value["windows"][index]["label"], *label);
+            assert_eq!(
+                value["windows"][index]["remainingPercent"],
+                serde_json::Value::Null
+            );
+            assert_eq!(value["windows"][index]["resetAt"], serde_json::Value::Null);
+        }
+        let original = account.result.as_ref().expect("usage");
+        assert_eq!(
+            original
+                .windows
+                .iter()
+                .map(|window| window.label.as_str())
+                .collect::<Vec<_>>(),
+            labels
+        );
+    }
+}
+
+#[test]
+fn json_window_labels_are_scoped_to_each_account() {
+    let account = report(
+        None,
+        Ok(usage(
+            vec![
+                window("Wk", Some(40), Some(NOW)),
+                window("Wk", Some(60), Some(NOW)),
+            ],
+            None,
+        )),
+    );
+    let records = [usage_record(&account), usage_record(&account)];
+    let value = serde_json::to_value(records).expect("json");
+    for index in 0..2 {
+        assert_eq!(value[index]["windows"][0]["label"], "Wk");
+        assert_eq!(value[index]["windows"][1]["label"], "Wk (2)");
+    }
+}
+
+#[test]
 fn the_account_list_shows_each_login_under_its_account() {
     use quota_cli::accounts::{ListedAccount, Login, Store};
     use quota_cli::render::account_list;

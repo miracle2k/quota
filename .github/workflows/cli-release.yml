@@ -3,6 +3,11 @@ name: quota-cli Release
 # Tag a CLI release as `quota-cli-v<version>` so it cannot be confused with the
 # desktop app's own tags, which live in the same repository.
 on:
+  pull_request:
+    paths:
+      - "quota-cli/**"
+      - "quota-core/**"
+      - ".github/workflows/cli-release.yml"
   push:
     tags:
       - "quota-cli-v*"
@@ -21,6 +26,9 @@ jobs:
         include:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
             archive: tar.gz
           - os: windows-latest
             target: x86_64-pc-windows-msvc
@@ -41,10 +49,10 @@ jobs:
           workspaces: ./quota-cli -> target
 
       - name: Test
-        run: cargo test --manifest-path quota-cli/Cargo.toml --target ${{ matrix.target }}
+        run: cargo test --locked --manifest-path quota-cli/Cargo.toml --target ${{ matrix.target }}
 
       - name: Build
-        run: cargo build --release --manifest-path quota-cli/Cargo.toml --target ${{ matrix.target }}
+        run: cargo build --locked --release --manifest-path quota-cli/Cargo.toml --target ${{ matrix.target }}
 
       # The archive carries the license because the binary is distributed on its
       # own, detached from the repository that holds it.
