@@ -13,7 +13,7 @@ It is part of [Quota](https://github.com/pinkpixel-dev/quota), a desktop app tha
 Builds of this fork are available from [miracle2k/quota's CLI releases](https://github.com/miracle2k/quota/releases). Choose the archive for your platform and put `quota-cli` on your `PATH`. To install this fork from source:
 
 ```bash
-cargo install --locked --git https://github.com/miracle2k/quota --tag quota-cli-v0.2.6 quota-cli
+cargo install --locked --git https://github.com/miracle2k/quota --tag quota-cli-v0.2.7 quota-cli
 ```
 
 The upstream crates.io package is also available:
@@ -231,7 +231,9 @@ CodexBar keeps each Codex account it manages in a Codex home of its own, listed 
 
 claude-swap keeps each Claude account's login in a store of its own and renews those tokens itself. A Claude refresh token works only once, so quota-cli never touches them: it runs `cswap --list --json` and shows the usage claude-swap measured. These accounts show no limit resets, because claude-swap does not report them.
 
-pi renews its own logins under a lock of its own. quota-cli uses pi's Claude and Codex tokens while they are good and never renews them, since a refresh token spent outside pi would leave pi with a dead one. An expired one counts as not set up until pi renews it the next time it uses that provider (`--all` lists it). pi's Antigravity logins are Google logins, which can be renewed without replacing the refresh token, so quota-cli renews those in memory as it does Antigravity's own. A pi key that is a shell command (`!cmd`) is not run.
+pi renews its own logins under a lock of its own. quota-cli uses pi's Claude and Codex tokens while they are good and never renews them, since a refresh token spent outside pi would leave pi with a dead one. An expired one counts as not set up until pi renews it the next time it uses that provider. pi's Antigravity logins are Google logins, which can be renewed without replacing the refresh token, so quota-cli renews those in memory as it does Antigravity's own. A pi key that is a shell command (`!cmd`) is not run.
+
+Since 0.2.7, an identified pi login joins the matching account even when its token has expired; Codex tokens retain their account identity after expiry. Claude tokens need a successful account lookup to establish identity. When a known account from another source successfully reports usage, an unavailable pi login with no identity does not add an extra account to `usage`, including JSON and `--all`. It is not assigned to a personal or company account by guesswork. `quota-cli accounts --json` keeps the source diagnostic. A distinct identified pi account, other pi errors, and a pi login with no working primary account remain visible.
 
 The Herdr plugin keeps reporting the login each CLI is using now. A pane does not say which account its agent was started with.
 
