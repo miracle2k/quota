@@ -327,20 +327,44 @@ pub async fn fetch_provider(
     }
 
     let logins = discover(provider, config, registry).await;
+    usage_reports(provider, &logins).await
+}
+
+/// Fetch one report per account from discovered logins. An unidentified,
+/// unavailable pi login adds no usage account when a known primary reports.
+/// `accounts list` keeps that source's diagnostic without assigning an identity.
+pub async fn usage_reports(provider: &'static str, logins: &[Login]) -> Vec<AccountReport> {
     let keys: Vec<Option<String>> = logins.iter().map(|login| login.key.clone()).collect();
 
     let mut reports = Vec::new();
+    let mut known_primary_reports = false;
     for group in group_logins(&keys) {
         let members: Vec<&Login> = group.iter().map(|&index| &logins[index]).collect();
-        reports.push(AccountReport {
-            provider,
-            label: account_label(&members),
-            email: members.iter().find_map(|login| login.email.clone()),
-            sources: members.iter().map(|login| login.source).collect(),
-            result: fetch_account(&members).await,
-        });
+        let result = fetch_account(&members).await;
+        known_primary_reports |= result.is_ok()
+            && members
+                .iter()
+                .any(|login| login.key.is_some() && login.source != Source::Pi);
+        let unidentified_pi = result.as_ref().is_err_and(|error| error.not_configured)
+            && members
+                .iter()
+                .all(|login| login.source == Source::Pi && login.key.is_none());
+        reports.push((
+            unidentified_pi,
+            AccountReport {
+                provider,
+                label: account_label(&members),
+                email: members.iter().find_map(|login| login.email.clone()),
+                sources: members.iter().map(|login| login.source).collect(),
+                result,
+            },
+        ));
     }
     reports
+        .into_iter()
+        .filter(|(unidentified_pi, _)| !known_primary_reports || !unidentified_pi)
+        .map(|(_, report)| report)
+        .collect()
 }
 
 /// One account and every login of it, for `accounts list`.
@@ -353,7 +377,8 @@ pub struct ListedAccount {
 }
 
 /// Every account of the providers that can have several, grouped like
-/// `usage` groups them, without fetching usage. (claude-swap measures usage
+/// `usage` groups them, including unavailable, unidentified auxiliary sources,
+/// without fetching usage. (claude-swap measures usage
 /// while it lists, and pi's Claude login is looked up by its token.)
 pub async fn list_accounts(config: &Config, registry: &Registry) -> Vec<ListedAccount> {
     let mut listed = Vec::new();
@@ -581,16 +606,19 @@ fn pi_codex_login() -> Option<Login> {
     let expires_at_ms = oauth.expires_ms.or(credentials.access_token_expires_at_ms);
     let identity = credentials.identity();
     let email = credentials.email.clone();
-    if expires_at_ms.is_some_and(|expires| expires <= now_ms() + TOKEN_MARGIN_MS) {
-        return Some(expired_pi_login("codex", Store::CodexToken(credentials)));
-    }
-    let mut login = Login::new(
-        "codex",
-        Source::Pi,
-        None,
-        pi_location(),
-        Store::CodexToken(credentials),
-    );
+    let mut login = if expires_at_ms.is_some_and(|expires| expires <= now_ms() + TOKEN_MARGIN_MS) {
+        expired_pi_login("codex", Store::CodexToken(credentials))
+    } else {
+        Login::new(
+            "codex",
+            Source::Pi,
+            None,
+            pi_location(),
+            Store::CodexToken(credentials),
+        )
+    };
+    // The JWT still identifies an expired login, so it can join the same
+    // account instead of becoming another unidentified source failure.
     login.expires_at_ms = expires_at_ms;
     login.email = email;
     login.key = identity.map(|identity| format!("codex:{}", identity));
