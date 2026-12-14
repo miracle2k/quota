@@ -82,9 +82,19 @@ impl IsolatedEnv {
             .env("QUOTA_CLI_CONFIG", &self.config_file)
             .env("QUOTA_CLI_DATA_DIR", &self.data_dir)
             .env("PATH", &self.bin_dir)
-            .env_remove("CLAUDE_CONFIG_DIR")
-            .env_remove("CODEX_HOME")
             .env_remove("PI_CODING_AGENT_DIR");
+        #[cfg(windows)]
+        {
+            // On Windows, `dirs::home_dir()` reads Win32 KnownFolders and ignores
+            // HOME/USERPROFILE, so point Claude and Codex directly at the temp dir.
+            cmd.env("CLAUDE_CONFIG_DIR", self.live_claude_dir())
+                .env("CODEX_HOME", self.live_codex_dir());
+        }
+        #[cfg(not(windows))]
+        {
+            cmd.env_remove("CLAUDE_CONFIG_DIR")
+                .env_remove("CODEX_HOME");
+        }
         cmd
     }
 
@@ -103,7 +113,14 @@ impl IsolatedEnv {
     }
 
     fn live_claude_json(&self) -> PathBuf {
-        self.home.join(".claude.json")
+        #[cfg(windows)]
+        {
+            self.live_claude_dir().join(".claude.json")
+        }
+        #[cfg(not(windows))]
+        {
+            self.home.join(".claude.json")
+        }
     }
 
     fn register_account(&self, provider: &str, label: &str) -> PathBuf {
