@@ -245,18 +245,57 @@ pub fn account_label(logins: &[&Login]) -> Option<String> {
         .or_else(|| logins.iter().find_map(|login| login.email.clone()))
 }
 
-/// The order to try an account's logins in: first the ones quota can fetch
-/// itself, the one whose token expires last first, since another copy of the
-/// same account may hold a token renewed since; then usage another tool
-/// measured; then the rest, which only have a problem to report.
+/// True when this deduplicated account group has a live `current` Claude or
+/// Codex login matching one or more registered vault entries (`quota-cli` or
+/// `config.toml`). In that case `current` is authoritative and is the sole
+/// refresh candidate, so duplicate vault copies never independently spend a
+/// rotating refresh token while `current` is live.
+pub fn has_live_current_matching_vault(logins: &[&Login]) -> bool {
+    let has_live_current = logins.iter().any(|login| {
+        login.source == Source::Current
+            && login.problem.is_none()
+            && matches!(login.store, Store::Claude(_) | Store::Codex(_))
+    });
+    let has_vault = logins.iter().any(|login| {
+        login.source.is_explicit() && matches!(login.store, Store::Claude(_) | Store::Codex(_))
+    });
+    has_live_current && has_vault
+}
+
+/// Whether `logins[candidate_index]` (at `position` in [`candidate_order`]) is
+/// allowed to renew its refresh token.
+pub fn may_renew_candidate(logins: &[&Login], candidate_index: usize, position: usize) -> bool {
+    if has_live_current_matching_vault(logins) {
+        logins[candidate_index].source == Source::Current
+    } else {
+        position == 0
+    }
+}
+
+/// The order to try an account's logins in: when a live `current` Claude or
+/// Codex login matches a registered vault copy (`quota-cli` or `config.toml`),
+/// `current` always comes first as the sole refresh candidate; otherwise the
+/// fetchable login whose token expires last comes first; then usage another
+/// tool measured; then the rest, which only have a problem to report.
 pub fn candidate_order(logins: &[&Login]) -> Vec<usize> {
+    let live_authoritative = has_live_current_matching_vault(logins);
     let fetchable =
         |login: &Login| login.problem.is_none() && !matches!(login.store, Store::Reported(_));
     let mut order: Vec<usize> = (0..logins.len())
         .filter(|&index| fetchable(logins[index]))
         .collect();
     // A stable sort, so equal expiries keep the order the logins were found in.
-    order.sort_by_key(|&index| std::cmp::Reverse(logins[index].expires_at_ms.unwrap_or(i64::MIN)));
+    order.sort_by_key(|&index| {
+        let non_current_rank = if live_authoritative {
+            logins[index].source != Source::Current
+        } else {
+            false
+        };
+        (
+            non_current_rank,
+            std::cmp::Reverse(logins[index].expires_at_ms.unwrap_or(i64::MIN)),
+        )
+    });
     order.extend(
         (0..logins.len()).filter(|&index| matches!(logins[index].store, Store::Reported(_))),
     );
@@ -268,10 +307,9 @@ pub fn candidate_order(logins: &[&Login]) -> Vec<usize> {
 }
 
 /// Fetch one account, trying its logins in [`candidate_order`] until one
-/// works. Only the first may renew its token. The others are used as they are
-/// and skipped when their token has expired, because an older copy of an
-/// account may hold a refresh token that was already spent, and sending a
-/// spent one can get every copy of the login revoked.
+/// works. When `current` matches a registered vault account, `current` is the
+/// sole refresh candidate and any refreshed token is mirrored back to matching
+/// `quota-cli`/`config` vault directories under their native locks.
 pub async fn fetch_account(logins: &[&Login]) -> Result<ProviderUsage, ProviderError> {
     let mut first_error = None;
     for (position, index) in candidate_order(logins).into_iter().enumerate() {
@@ -279,7 +317,8 @@ pub async fn fetch_account(logins: &[&Login]) -> Result<ProviderUsage, ProviderE
         if position > 0 && login.problem.is_some() {
             continue;
         }
-        match fetch_login(login, position == 0).await {
+        let renew = may_renew_candidate(logins, index, position);
+        match fetch_login_with_mirrors(login, renew, logins).await {
             Ok(usage) => return Ok(usage),
             Err(err) => {
                 first_error.get_or_insert(err);
@@ -906,6 +945,14 @@ async fn claude_swap_logins() -> Vec<Login> {
 /// and once more when the usage API turns it down. Without, an expired token
 /// is not even sent.
 pub async fn fetch_login(login: &Login, renew: bool) -> Result<ProviderUsage, ProviderError> {
+    fetch_login_with_mirrors(login, renew, &[]).await
+}
+
+async fn fetch_login_with_mirrors(
+    login: &Login,
+    renew: bool,
+    group_logins: &[&Login],
+) -> Result<ProviderUsage, ProviderError> {
     if let Some(problem) = &login.problem {
         return Err(problem.clone());
     }
@@ -913,8 +960,28 @@ pub async fn fetch_login(login: &Login, renew: bool) -> Result<ProviderUsage, Pr
         return Err(ProviderError::new("the saved token has expired", false));
     }
     match &login.store {
-        Store::Claude(claude) => fetch_claude(login, claude, renew).await,
-        Store::Codex(home) => fetch_codex(login, home, renew).await,
+        Store::Claude(claude) => {
+            let mirrors: Vec<ClaudeLogin> = group_logins
+                .iter()
+                .filter(|member| member.source.is_explicit())
+                .filter_map(|member| match &member.store {
+                    Store::Claude(vault) => Some(vault.clone()),
+                    _ => None,
+                })
+                .collect();
+            fetch_claude(login, claude, renew, &mirrors).await
+        }
+        Store::Codex(home) => {
+            let mirrors: Vec<PathBuf> = group_logins
+                .iter()
+                .filter(|member| member.source.is_explicit())
+                .filter_map(|member| match &member.store {
+                    Store::Codex(vault) => Some(vault.clone()),
+                    _ => None,
+                })
+                .collect();
+            fetch_codex(login, home, renew, &mirrors).await
+        }
         Store::Reported(result) => result.clone(),
         Store::ClaudeToken(credentials) => {
             quota_core::claude::local_usage::fetch_usage(credentials)
@@ -933,6 +1000,48 @@ pub async fn fetch_login(login: &Login, renew: bool) -> Result<ProviderUsage, Pr
             .await
             .map_err(|err| ProviderError::new(err.to_string(), err.is_not_configured())),
     }
+}
+
+/// Renew a Claude login against `token_url` and, when renewed, mirror the
+/// refreshed credentials back into matching vault directories under their
+/// native locks.
+pub async fn renew_claude_and_mirror_with(
+    source: &ClaudeLogin,
+    rejected_token: Option<&str>,
+    mirror_targets: &[ClaudeLogin],
+    token_url: &str,
+    now: fn() -> i64,
+) -> Result<claude_refresh::RenewOutcome, claude_refresh::RenewError> {
+    let outcome = claude_refresh::renew_with(source, rejected_token, token_url, now).await?;
+    if matches!(
+        outcome,
+        claude_refresh::RenewOutcome::Renewed | claude_refresh::RenewOutcome::RenewedElsewhere
+    ) && !mirror_targets.is_empty()
+    {
+        crate::switch::mirror_claude_credentials(source, mirror_targets).await;
+    }
+    Ok(outcome)
+}
+
+/// Renew a Codex login against `token_url` and, when renewed, mirror the
+/// refreshed credentials back into matching vault directories under their
+/// native locks.
+pub async fn renew_codex_and_mirror_with(
+    source_home: &Path,
+    rejected_token: Option<&str>,
+    mirror_targets: &[PathBuf],
+    token_url: Option<&str>,
+    now: fn() -> chrono::DateTime<chrono::Utc>,
+) -> Result<codex_refresh::RenewOutcome, codex_refresh::RenewError> {
+    let outcome = codex_refresh::renew_with(source_home, rejected_token, token_url, now).await?;
+    if matches!(
+        outcome,
+        codex_refresh::RenewOutcome::Renewed | codex_refresh::RenewOutcome::RenewedElsewhere
+    ) && !mirror_targets.is_empty()
+    {
+        crate::switch::mirror_codex_credentials(source_home, mirror_targets).await;
+    }
+    Ok(outcome)
 }
 
 /// A token another tool owns failed. Its own messages suggest running a CLI
@@ -958,6 +1067,7 @@ async fn fetch_claude(
     login: &Login,
     claude: &ClaudeLogin,
     renew: bool,
+    mirror_targets: &[ClaudeLogin],
 ) -> Result<ProviderUsage, ProviderError> {
     let renew_failed = |err: claude_refresh::RenewError| {
         let message = if err.needs_sign_in() {
@@ -974,16 +1084,28 @@ async fn fetch_claude(
     };
 
     if renew {
-        claude_refresh::renew(claude, None)
-            .await
-            .map_err(renew_failed)?;
+        renew_claude_and_mirror_with(
+            claude,
+            None,
+            mirror_targets,
+            claude_refresh::TOKEN_URL,
+            now_ms,
+        )
+        .await
+        .map_err(renew_failed)?;
     }
     let credentials = read()?;
     match quota_core::claude::local_usage::fetch_usage(&credentials).await {
         Err(ClaudeUsageError::Unauthorized) if renew => {
-            claude_refresh::renew(claude, Some(&credentials.access_token))
-                .await
-                .map_err(renew_failed)?;
+            renew_claude_and_mirror_with(
+                claude,
+                Some(&credentials.access_token),
+                mirror_targets,
+                claude_refresh::TOKEN_URL,
+                now_ms,
+            )
+            .await
+            .map_err(renew_failed)?;
             let credentials = read()?;
             quota_core::claude::local_usage::fetch_usage(&credentials)
                 .await
@@ -1010,6 +1132,7 @@ async fn fetch_codex(
     login: &Login,
     home: &Path,
     renew: bool,
+    mirror_targets: &[PathBuf],
 ) -> Result<ProviderUsage, ProviderError> {
     let renew_failed = |err: codex_refresh::RenewError| {
         let message = if err.needs_sign_in() {
@@ -1025,16 +1148,22 @@ async fn fetch_codex(
     };
 
     if renew {
-        codex_refresh::renew(home, None)
+        renew_codex_and_mirror_with(home, None, mirror_targets, None, chrono::Utc::now)
             .await
             .map_err(renew_failed)?;
     }
     let credentials = read()?;
     match quota_core::codex::local_usage::fetch_usage(&credentials).await {
         Err(CodexUsageError::Unauthorized) if renew => {
-            codex_refresh::renew(home, Some(&credentials.access_token))
-                .await
-                .map_err(renew_failed)?;
+            renew_codex_and_mirror_with(
+                home,
+                Some(&credentials.access_token),
+                mirror_targets,
+                None,
+                chrono::Utc::now,
+            )
+            .await
+            .map_err(renew_failed)?;
             let credentials = read()?;
             quota_core::codex::local_usage::fetch_usage(&credentials)
                 .await

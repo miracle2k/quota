@@ -32,6 +32,14 @@ pub enum Command {
         provider: String,
         label: String,
     },
+    AccountsSwitch {
+        provider: String,
+        label: String,
+        json: bool,
+        adopt: Option<String>,
+        force: bool,
+        no_daemon_restart: bool,
+    },
     HerdrReport {
         force: bool,
     },
@@ -54,6 +62,8 @@ Usage:
                                      Sign in to another account and keep it
   quota-cli accounts remove claude|codex LABEL
                                      Delete an account that `accounts add` made
+  quota-cli accounts switch claude|codex LABEL [--json] [--adopt LABEL] [--force] [--no-daemon-restart]
+                                     Switch the active CLI login to a saved account
   quota-cli herdr report             Push usage tokens into the Herdr sidebar
   quota-cli herdr watch              Keep reporting on an interval until stopped
   quota-cli --help                   Show this help
@@ -139,6 +149,9 @@ fn parse_accounts(args: &[String]) -> Result<Command, String> {
         Some((first, rest)) if !first.starts_with('-') => (first.as_str(), rest),
         _ => ("list", args),
     };
+    if action == "switch" {
+        return parse_accounts_switch(rest);
+    }
     let mut flags = Vec::new();
     let mut positional = Vec::new();
     for arg in rest {
@@ -209,6 +222,69 @@ fn parse_accounts(args: &[String]) -> Result<Command, String> {
         }
         other => Err(format!("unknown accounts subcommand: {}", other)),
     }
+}
+
+fn parse_accounts_switch(args: &[String]) -> Result<Command, String> {
+    let mut json = false;
+    let mut adopt: Option<String> = None;
+    let mut force = false;
+    let mut no_daemon_restart = false;
+    let mut positional: Vec<&str> = Vec::new();
+    let mut iter = args.iter();
+
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--json" => json = true,
+            "--force" => force = true,
+            "--no-daemon-restart" => no_daemon_restart = true,
+            "--adopt" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--adopt needs a label".to_string())?;
+                if value.starts_with('-') {
+                    return Err("--adopt needs a label".to_string());
+                }
+                let trimmed = value.trim();
+                if trimmed.is_empty() {
+                    return Err("--adopt label must not be empty".to_string());
+                }
+                adopt = Some(trimmed.to_string());
+            }
+            other if other.starts_with("--adopt=") => {
+                let value = other.trim_start_matches("--adopt=").trim();
+                if value.is_empty() {
+                    return Err("--adopt label must not be empty".to_string());
+                }
+                adopt = Some(value.to_string());
+            }
+            flag if flag.starts_with('-') => {
+                return Err(format!("unknown flag: {}", flag));
+            }
+            value => positional.push(value),
+        }
+    }
+
+    let [provider, label] = positional[..] else {
+        return Err("accounts switch needs a provider (claude or codex) and a label".to_string());
+    };
+    if !ACCOUNT_PROVIDERS.contains(&provider) {
+        return Err(format!(
+            "accounts can only be switched for claude or codex, not {}",
+            provider
+        ));
+    }
+    if label.trim().is_empty() {
+        return Err("the label must not be empty".to_string());
+    }
+
+    Ok(Command::AccountsSwitch {
+        provider: provider.to_string(),
+        label: label.trim().to_string(),
+        json,
+        adopt,
+        force,
+        no_daemon_restart,
+    })
 }
 
 fn parse_watch(flags: &[String]) -> Result<Command, String> {

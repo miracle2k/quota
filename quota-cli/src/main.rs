@@ -29,6 +29,26 @@ async fn main() {
         Command::AccountsRemove { provider, label } => {
             finish(quota_cli::manage::remove(&provider, &label))
         }
+        Command::AccountsSwitch {
+            provider,
+            label,
+            json,
+            adopt,
+            force,
+            no_daemon_restart,
+        } => {
+            run_accounts_switch(
+                quota_cli::switch::SwitchOptions {
+                    provider,
+                    label,
+                    adopt,
+                    force,
+                    no_daemon_restart,
+                },
+                json,
+            )
+            .await
+        }
         Command::HerdrReport { force } => run_herdr_report(force).await,
         Command::HerdrWatch { interval_secs } => run_herdr_watch(interval_secs).await,
     }
@@ -90,6 +110,64 @@ async fn run_accounts_list(json: bool) {
             "\nAccounts added with `quota-cli accounts add` live in {}",
             render::shorten_home(&dir.display().to_string())
         );
+    }
+}
+
+async fn run_accounts_switch(opts: quota_cli::switch::SwitchOptions, json: bool) {
+    use quota_cli::switch::{render_switch_text, switch_account, SwitchOutcome};
+
+    let outcome = match quota_cli::config::load() {
+        Err(message) => SwitchOutcome::error(
+            &opts.provider,
+            &opts.label,
+            "config_error",
+            format!("config: {}", message),
+        ),
+        Ok(config) => {
+            let data_dir = quota_cli::store::data_dir();
+            let loaded_registry = match &data_dir {
+                Some(dir) => quota_cli::store::load(dir),
+                None => Ok(Default::default()),
+            };
+            match loaded_registry {
+                Err(message) => SwitchOutcome::error(
+                    &opts.provider,
+                    &opts.label,
+                    "registry_error",
+                    format!("accounts: {}", message),
+                ),
+                Ok(mut registry) => {
+                    switch_account(&config, &mut registry, data_dir.as_deref(), &opts).await
+                }
+            }
+        }
+    };
+
+    if json {
+        match serde_json::to_string_pretty(&outcome) {
+            Ok(rendered) => println!("{}", rendered),
+            Err(err) => {
+                eprintln!("could not render JSON: {}", err);
+                std::process::exit(1);
+            }
+        }
+        if !outcome.ok {
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    if outcome.ok {
+        println!("{}", render_switch_text(&outcome));
+    } else {
+        eprintln!(
+            "{}",
+            outcome
+                .error
+                .as_deref()
+                .unwrap_or("account switch failed")
+        );
+        std::process::exit(1);
     }
 }
 

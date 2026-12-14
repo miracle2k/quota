@@ -7,3 +7,4 @@ pub mod herdr;
 pub mod manage;
 pub mod render;
 pub mod store;
+pub mod switch;

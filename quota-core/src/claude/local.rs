@@ -135,6 +135,35 @@ impl ClaudeLogin {
     fn read_account_file(&self) -> Option<String> {
         std::fs::read_to_string(self.account_file_path()?).ok()
     }
+
+    /// Write credentials JSON to this login's primary store: macOS Keychain
+    /// first (falling back to `.credentials.json` when Keychain fails or the
+    /// payload exceeds `security -i`'s stdin limit), and `.credentials.json`
+    /// atomically with `0600` permissions elsewhere.
+    pub fn write_credentials_raw(&self, serialized: &str) -> Result<CredentialStore, String> {
+        #[cfg(target_os = "macos")]
+        {
+            let service = self.keychain_service();
+            let account = keychain_account();
+            let store = CredentialStore::Keychain {
+                service: service.clone(),
+                account: account.clone(),
+            };
+            if store.fits(serialized.len())
+                && write_keychain_item(&service, account.as_deref(), serialized).is_ok()
+            {
+                return Ok(store);
+            }
+        }
+
+        let path = self.credentials_path();
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|err| format!("could not create {}: {}", parent.display(), err))?;
+        }
+        crate::fs_util::write_private_atomic(&path, serialized)?;
+        Ok(CredentialStore::File(path))
+    }
 }
 
 /// Where one login's credentials live.
@@ -186,6 +215,57 @@ impl CredentialStore {
                     secret_len,
                 ) <= KEYCHAIN_COMMAND_LIMIT
             }
+        }
+    }
+
+    /// Write `serialized` directly to this store.
+    pub fn write(&self, serialized: &str) -> Result<(), String> {
+        match self {
+            Self::File(path) => {
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|err| format!("could not create {}: {}", parent.display(), err))?;
+                }
+                crate::fs_util::write_private_atomic(path, serialized)
+            }
+            #[cfg(target_os = "macos")]
+            Self::Keychain { service, account } => {
+                write_keychain_item(service, account.as_deref(), serialized)
+            }
+            #[cfg(not(target_os = "macos"))]
+            Self::Keychain { .. } => Err("no Keychain on this system".to_string()),
+        }
+    }
+
+    /// Remove this store's credentials, used when rolling back a failed switch
+    /// onto a previously empty live login.
+    pub fn remove(&self) -> Result<(), String> {
+        match self {
+            Self::File(path) => match std::fs::remove_file(path) {
+                Ok(()) => Ok(()),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(err) => Err(format!("could not remove {}: {}", path.display(), err)),
+            },
+            #[cfg(target_os = "macos")]
+            Self::Keychain { service, account } => {
+                let mut command = std::process::Command::new("/usr/bin/security");
+                command.arg("delete-generic-password");
+                if let Some(account) = account {
+                    command.args(["-a", account]);
+                }
+                let status = command
+                    .args(["-s", service])
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                    .map_err(|err| err.to_string())?;
+                match status.code() {
+                    Some(0) | Some(44) => Ok(()),
+                    _ => Err(format!("security exited with {}", status)),
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            Self::Keychain { .. } => Ok(()),
         }
     }
 }
@@ -471,7 +551,7 @@ fn read_keychain_item(
 /// item keeps its access list unchanged. A secret too long for one stdin
 /// command is refused; Claude Code would put it on the command line instead.
 #[cfg(target_os = "macos")]
-pub(crate) fn write_keychain_item(
+pub fn write_keychain_item(
     service: &str,
     account: Option<&str>,
     secret: &str,
