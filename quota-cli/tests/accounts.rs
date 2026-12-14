@@ -1,8 +1,8 @@
 //! Covers how logins found in several places become one report per account.
 
 use quota_cli::accounts::{
-    account_label, candidate_order, claude_key, claude_login_for, group_logins, Login, Source,
-    Store,
+    account_label, candidate_order, claude_key, claude_login_for, group_logins,
+    has_live_current_matching_vault, may_renew_candidate, Login, Source, Store,
 };
 use quota_core::providers::ProviderError;
 use quota_core::usage::ProviderUsage;
@@ -157,4 +157,33 @@ fn sign_in_hints_name_the_command_for_where_the_login_lives() {
         managed.sign_in_hint(),
         "Sign in again with: CLAUDE_CONFIG_DIR=~/.claude-work claude auth login"
     );
+}
+
+#[test]
+fn live_current_is_sole_refresh_candidate_over_matching_vaults() {
+    let mut current = login(Source::Current, None, Some("me@example.test"));
+    current.expires_at_ms = Some(1_000);
+    let mut quota_vault = login(Source::Quota, Some("personal"), Some("me@example.test"));
+    quota_vault.expires_at_ms = Some(9_000);
+    let mut config_vault = login(Source::Config, Some("mirror"), Some("me@example.test"));
+    config_vault.expires_at_ms = Some(8_000);
+
+    let group = [&quota_vault, &current, &config_vault];
+    assert!(has_live_current_matching_vault(&group));
+
+    // Even when vault copies have later expiries, `current` is ordered first
+    // and is the sole refresh candidate.
+    let order = candidate_order(&group);
+    assert_eq!(order[0], 1);
+    assert!(may_renew_candidate(&group, 1, 0));
+    assert!(!may_renew_candidate(&group, 0, 1));
+    assert!(!may_renew_candidate(&group, 2, 2));
+
+    // Without a live `current`, the freshest vault copy is allowed to renew.
+    let vaults_only = [&quota_vault, &config_vault];
+    assert!(!has_live_current_matching_vault(&vaults_only));
+    let vault_order = candidate_order(&vaults_only);
+    assert_eq!(vault_order, vec![0, 1]);
+    assert!(may_renew_candidate(&vaults_only, 0, 0));
+    assert!(!may_renew_candidate(&vaults_only, 1, 1));
 }

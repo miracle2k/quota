@@ -2,7 +2,10 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Replace `path` with `content` in one step, readable by the owner only.
 /// The new text goes to a temporary file beside it first, so a crash or a
@@ -17,7 +20,13 @@ pub fn write_private_atomic(path: &Path, content: &str) -> Result<(), String> {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("file");
-    let temp_path = parent.join(format!(".{}.quota-{}.tmp", name, std::process::id()));
+    let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let temp_path = parent.join(format!(
+        ".{}.quota-{}-{}.tmp",
+        name,
+        std::process::id(),
+        seq
+    ));
 
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
@@ -28,6 +37,11 @@ pub fn write_private_atomic(path: &Path, content: &str) -> Result<(), String> {
     }
 
     let written = options.open(&temp_path).and_then(|mut file| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+        }
         file.write_all(content.as_bytes())?;
         file.sync_all()
     });

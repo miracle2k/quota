@@ -359,7 +359,7 @@ async fn request_tokens(
 
 /// `auth.json`, with symlinks resolved so the file the link points at is the
 /// one rewritten, as the CLI does.
-fn resolved_auth_path(codex_home: &Path) -> PathBuf {
+pub fn resolved_auth_path(codex_home: &Path) -> PathBuf {
     let path = credentials_path_in(codex_home);
     std::fs::canonicalize(&path).unwrap_or(path)
 }
@@ -394,6 +394,23 @@ fn stored_refresh_token_in(document: &Value) -> Option<String> {
 const CLI_LOCK_WAIT: Duration = Duration::from_secs(10);
 const QUOTA_LOCK_WAIT: Duration = Duration::from_secs(60);
 
+/// Holds Codex's `auth.lock` and `auth.json.lock` exclusive file locks until
+/// dropped.
+pub struct CodexLocks {
+    _files: LockFiles,
+}
+
+/// Acquire Codex's native locks (`<codex_home>/auth.lock` -> `<auth_path>.lock`)
+/// in the exact order the Codex CLI takes them.
+pub async fn acquire_locks(codex_home: &Path) -> Result<CodexLocks, String> {
+    std::fs::create_dir_all(codex_home)
+        .map_err(|err| format!("could not create {}: {}", codex_home.display(), err))?;
+    let auth_path = resolved_auth_path(codex_home);
+    let lock_files = LockFiles::open(codex_home, &auth_path).map_err(|err| err.to_string())?;
+    let locked = lock_files.lock().await?;
+    Ok(CodexLocks { _files: locked })
+}
+
 /// `auth.lock` in the Codex home and `auth.json.lock` beside the file: the two
 /// locks the CLI holds while it writes.
 struct LockFiles {
@@ -403,10 +420,11 @@ struct LockFiles {
 
 impl LockFiles {
     fn open(codex_home: &Path, auth_path: &Path) -> Result<Self, RenewError> {
+        let mut auth_lock = auth_path.as_os_str().to_os_string();
+        auth_lock.push(".lock");
         Ok(Self {
             home: open_lock_file(&codex_home.join("auth.lock")).map_err(RenewError::Store)?,
-            file: open_lock_file(&auth_path.with_extension("json.lock"))
-                .map_err(RenewError::Store)?,
+            file: open_lock_file(Path::new(&auth_lock)).map_err(RenewError::Store)?,
         })
     }
 

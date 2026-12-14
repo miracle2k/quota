@@ -381,21 +381,56 @@ pub fn classify_failure(status: u16, body: &str) -> RenewError {
 }
 
 fn write_store(store: &CredentialStore, serialized: &str) -> Result<(), String> {
-    match store {
-        CredentialStore::File(path) => crate::fs_util::write_private_atomic(path, serialized),
-        #[cfg(target_os = "macos")]
-        CredentialStore::Keychain { service, account } => {
-            super::local::write_keychain_item(service, account.as_deref(), serialized)
-        }
-        #[cfg(not(target_os = "macos"))]
-        CredentialStore::Keychain { .. } => Err("no Keychain on this system".to_string()),
-    }
+    store.write(serialized)
 }
 
 /// Holds Claude Code's renewal locks until dropped.
-struct Locks {
+pub struct Locks {
     _current: DirLock,
     _legacy: Option<DirLock>,
+}
+
+/// Take both locks in the order Claude Code takes them, so the two can never
+/// each hold one and wait for the other.
+pub async fn acquire_locks(config_dir: &Path) -> Result<Locks, RenewError> {
+    lock(config_dir).await
+}
+
+/// Take a single `proper-lockfile` compatible directory lock at `lock_path`,
+/// retrying with jitter like Claude Code does.
+pub async fn acquire_dir_lock(lock_path: &Path) -> Result<DirLock, RenewError> {
+    if let Some(parent) = lock_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|err| RenewError::Store(err.to_string()))?;
+    }
+    for attempt in 0..LOCK_ATTEMPTS {
+        if attempt > 0 {
+            let jitter = rand::random::<u64>() % 1000;
+            tokio::time::sleep(Duration::from_millis(1000 + jitter)).await;
+        }
+        match DirLock::try_take(lock_path) {
+            Ok(Some(lock)) => return Ok(lock),
+            Ok(None) => continue,
+            Err(err) => return Err(RenewError::Store(err.to_string())),
+        }
+    }
+    Err(RenewError::Busy)
+}
+
+/// `<path>.lock`, next to `path`, after resolving symlinks on the path or its
+/// parent directory.
+pub fn lock_path_for(path: &Path) -> PathBuf {
+    let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| {
+        match (
+            path.parent().and_then(|parent| std::fs::canonicalize(parent).ok()),
+            path.file_name(),
+        ) {
+            (Some(parent), Some(name)) => parent.join(name),
+            _ => path.to_path_buf(),
+        }
+    });
+    let mut name = resolved.into_os_string();
+    name.push(".lock");
+    PathBuf::from(name)
 }
 
 /// Take both locks in the order Claude Code takes them, so the two can never
@@ -403,7 +438,7 @@ struct Locks {
 async fn lock(config_dir: &Path) -> Result<Locks, RenewError> {
     std::fs::create_dir_all(config_dir).map_err(|err| RenewError::Store(err.to_string()))?;
     let current_path = config_dir.join(LOCK_NAME);
-    let legacy_path = legacy_lock_path(config_dir);
+    let legacy_path = lock_path_for(config_dir);
 
     for attempt in 0..LOCK_ATTEMPTS {
         if attempt > 0 {
@@ -438,15 +473,7 @@ async fn lock(config_dir: &Path) -> Result<Locks, RenewError> {
     Err(RenewError::Busy)
 }
 
-/// `<config dir>.lock`, next to the directory, after resolving symlinks.
-fn legacy_lock_path(config_dir: &Path) -> PathBuf {
-    let resolved = std::fs::canonicalize(config_dir).unwrap_or_else(|_| config_dir.to_path_buf());
-    let mut name = resolved.into_os_string();
-    name.push(".lock");
-    PathBuf::from(name)
-}
-
-struct DirLock {
+pub struct DirLock {
     path: PathBuf,
 }
 
@@ -454,7 +481,7 @@ impl DirLock {
     /// Create the lock directory. `None` while someone else holds it. A lock
     /// left behind longer than the stale limit is removed and taken over, as
     /// `proper-lockfile` does.
-    fn try_take(path: &Path) -> std::io::Result<Option<Self>> {
+    pub fn try_take(path: &Path) -> std::io::Result<Option<Self>> {
         match std::fs::create_dir(path) {
             Ok(()) => {
                 return Ok(Some(Self {

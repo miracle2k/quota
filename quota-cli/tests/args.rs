@@ -215,7 +215,68 @@ fn accounts_rejects_what_it_cannot_do() {
         &["accounts", "remove", "codex", "work", "--device-auth"][..],
         &["accounts", "list", "extra"][..],
         &["accounts", "rename", "codex", "work"][..],
+        &["accounts", "switch", "cursor", "work"][..],
+        &["accounts", "switch", "codex"][..],
+        &["accounts", "switch", "codex", "  "][..],
+        &["accounts", "switch", "codex", "work", "--adopt"][..],
+        &["accounts", "switch", "codex", "work", "--adopt", "--force"][..],
+        &["accounts", "switch", "codex", "work", "--adopt="][..],
+        &["accounts", "switch", "codex", "work", "--unknown"][..],
     ] {
         assert!(parse_args(&argv(args)).is_err(), "{:?}", args);
     }
+}
+
+#[test]
+fn accounts_switch_parses_provider_label_and_flags() {
+    assert_eq!(
+        parse_args(&argv(&["accounts", "switch", "codex", "work"])),
+        Ok(Command::AccountsSwitch {
+            provider: "codex".to_string(),
+            label: "work".to_string(),
+            json: false,
+            adopt: None,
+            force: false,
+            no_daemon_restart: false,
+        })
+    );
+    assert_eq!(
+        parse_args(&argv(&[
+            "accounts",
+            "switch",
+            "claude",
+            " personal ",
+            "--json",
+            "--adopt",
+            " old-live ",
+            "--force",
+            "--no-daemon-restart",
+        ])),
+        Ok(Command::AccountsSwitch {
+            provider: "claude".to_string(),
+            label: "personal".to_string(),
+            json: true,
+            adopt: Some("old-live".to_string()),
+            force: true,
+            no_daemon_restart: true,
+        })
+    );
+    assert_eq!(
+        parse_args(&argv(&[
+            "accounts",
+            "switch",
+            "--json",
+            "codex",
+            "team",
+            "--adopt=backup",
+        ])),
+        Ok(Command::AccountsSwitch {
+            provider: "codex".to_string(),
+            label: "team".to_string(),
+            json: true,
+            adopt: Some("backup".to_string()),
+            force: false,
+            no_daemon_restart: false,
+        })
+    );
 }
