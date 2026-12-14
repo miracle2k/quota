@@ -74,6 +74,9 @@ impl IsolatedEnv {
     fn cmd(&self) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_quota-cli"));
         cmd.env("HOME", &self.home)
+            .env("USERPROFILE", &self.home)
+            .env("APPDATA", &self.xdg_config)
+            .env("LOCALAPPDATA", &self.xdg_data)
             .env("XDG_CONFIG_HOME", &self.xdg_config)
             .env("XDG_DATA_HOME", &self.xdg_data)
             .env("QUOTA_CLI_CONFIG", &self.config_file)
@@ -1058,8 +1061,8 @@ fn unknown_target_and_config_toml_target_and_human_text_output() {
     std::fs::write(
         &env.config_file,
         format!(
-            "[[codex]]\nlabel = \"Team\"\nhome = \"{}\"\n\n[sources]\ncodexbar = false\nclaude_swap = false\npi = false\n",
-            cfg_dir.display()
+            "[[codex]]\nlabel = \"Team\"\nhome = {}\n\n[sources]\ncodexbar = false\nclaude_swap = false\npi = false\n",
+            serde_json::to_string(&cfg_dir.to_string_lossy().as_ref()).expect("quote path")
         ),
     )
     .expect("write config.toml");
