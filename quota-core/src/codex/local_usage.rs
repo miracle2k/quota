@@ -11,14 +11,16 @@ const USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
 /// separate POST that this reader never sends.
 const RESET_CREDITS_URL: &str = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits";
 
-/// Convert the raw usage payload into the two windows the sidebar shows.
+/// Keep the windows Codex reports, in provider order.
 ///
 /// The API reports `used_percent`, so every number here is inverted into the
 /// remaining percent the shared model stores.
 pub fn normalize_usage_response(raw: &Value, account_label: Option<String>) -> ProviderUsage {
     let rate_limit = raw.get("rate_limit");
-    let primary = rate_limit.and_then(|limit| limit.get("primary_window"));
-    let secondary = rate_limit.and_then(|limit| limit.get("secondary_window"));
+    let windows = [("primary_window", "5h"), ("secondary_window", "Wk")]
+        .into_iter()
+        .filter_map(|(key, fallback)| window_from(rate_limit?.get(key)?, fallback))
+        .collect();
 
     let label = account_label.or_else(|| {
         raw.get("plan_type")
@@ -29,7 +31,7 @@ pub fn normalize_usage_response(raw: &Value, account_label: Option<String>) -> P
     ProviderUsage {
         provider: "codex".to_string(),
         account_label: label,
-        windows: vec![window_from(primary, "5h"), window_from(secondary, "Wk")],
+        windows,
         note: None,
         resets: limit_resets(raw),
         balance: None,
@@ -54,24 +56,33 @@ fn limit_resets(raw: &Value) -> Option<LimitResets> {
 /// Build one window, preferring a label derived from the window's own length
 /// over the caller's guess. Codex reports the window size, so a plan with a
 /// different primary window still reads correctly.
-fn window_from(block: Option<&Value>, fallback_label: &str) -> UsageWindow {
+fn window_from(block: &Value, fallback_label: &str) -> Option<UsageWindow> {
     let minutes = block
-        .and_then(|item| item.get("limit_window_seconds"))
+        .get("limit_window_seconds")
         .and_then(Value::as_i64)
         .filter(|seconds| *seconds > 0)
         .map(|seconds| (seconds + 59) / 60);
 
-    UsageWindow {
+    let remaining_percent = block
+        .get("used_percent")
+        .and_then(Value::as_f64)
+        .filter(|used| used.is_finite())
+        .map(|used| (100.0 - used.round()).clamp(0.0, 100.0) as i32);
+    let reset_at = reset_at(block);
+
+    // A weekly-only account can have a null secondary window. A fallback
+    // label alone would turn it into a second weekly limit.
+    if minutes.is_none() && remaining_percent.is_none() && reset_at.is_none() {
+        return None;
+    }
+
+    Some(UsageWindow {
         label: minutes
             .and_then(label_for_minutes)
             .unwrap_or_else(|| fallback_label.to_string()),
-        remaining_percent: block
-            .and_then(|item| item.get("used_percent"))
-            .and_then(Value::as_f64)
-            .filter(|used| used.is_finite())
-            .map(|used| (100.0 - used.round()).clamp(0.0, 100.0) as i32),
-        reset_at: reset_at(block),
-    }
+        remaining_percent,
+        reset_at,
+    })
 }
 
 /// Render a window length as the short label the sidebar shows. Anything that
@@ -93,8 +104,7 @@ fn label_for_minutes(minutes: i64) -> Option<String> {
 }
 
 /// Codex sends either an absolute reset timestamp or seconds from now.
-fn reset_at(block: Option<&Value>) -> Option<i64> {
-    let block = block?;
+fn reset_at(block: &Value) -> Option<i64> {
     if let Some(value) = block.get("reset_at").and_then(Value::as_i64) {
         return Some(value);
     }
