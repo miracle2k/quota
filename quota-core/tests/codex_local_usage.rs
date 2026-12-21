@@ -67,12 +67,41 @@ fn renders_the_compact_token_the_sidebar_shows() {
 }
 
 #[test]
-fn a_missing_rate_limit_block_produces_windows_with_no_numbers() {
+fn a_missing_rate_limit_block_produces_no_windows() {
     let usage = normalize_usage_response(&json!({ "plan_type": "plus" }), None);
 
-    assert_eq!(usage.windows.len(), 2);
-    assert!(usage.windows.iter().all(|w| w.remaining_percent.is_none()));
+    assert!(usage.windows.is_empty());
     assert_eq!(usage.compact_token(), None);
+}
+
+#[test]
+fn absent_or_empty_secondary_windows_are_omitted() {
+    let mut raw = json!({"rate_limit": {
+        "primary_window": { "used_percent": 100, "limit_window_seconds": 604800 }
+    }});
+    for secondary in [None, Some(json!(null)), Some(json!({}))] {
+        if let Some(value) = secondary {
+            raw["rate_limit"]["secondary_window"] = value;
+        }
+        let usage = normalize_usage_response(&raw, None);
+        assert_eq!(usage.windows.len(), 1);
+        assert_eq!(usage.compact_token().as_deref(), Some("Wk 0%"));
+    }
+}
+
+#[test]
+fn a_secondary_window_with_only_a_reset_keeps_its_weekly_fallback() {
+    let raw = json!({"rate_limit": {
+        "primary_window": null,
+        "secondary_window": { "reset_at": 1_789_041_497 }
+    }});
+
+    let usage = normalize_usage_response(&raw, None);
+
+    assert_eq!(usage.windows.len(), 1);
+    assert_eq!(usage.windows[0].label, "Wk");
+    assert_eq!(usage.windows[0].remaining_percent, None);
+    assert_eq!(usage.windows[0].reset_at, Some(1_789_041_497));
 }
 
 #[test]

@@ -124,7 +124,7 @@ quota-cli usage --json
 
 Every record has every field. `status` is `ok`, `not_configured` (no login here, or one with no usage to measure), or `error`. `label` is the name the account is shown under: a label you gave it, a claude-swap alias, or its email address, and `null` for the login the provider's CLI uses now. `sources` lists every place the account was found: `current`, `quota-cli`, `config`, `codexbar`, `claude-swap`. `resets` is `null` when the provider has no such thing or did not say.
 
-Since 0.2.6, window labels in JSON are unique within each account. A provider can have two limits with the same duration; for example, Codex's primary and secondary limits can both be weekly. The JSON formatter keeps them in provider order as `Wk` and `Wk (2)`, retaining each limit's own percentage and reset timestamp. Numbered labels skip names already present in the report. Consumers can use these labels directly, without parsing the terminal report or renaming windows themselves.
+Since 0.2.6, window labels in JSON are unique within each account. Codex accounts with a single weekly limit report one `Wk` entry. Missing, null, or empty windows are omitted. A window with a duration, percentage, or reset time is kept even if the other fields are unknown. When Codex reports two weekly limits, the JSON formatter keeps them in provider order as `Wk` and `Wk (2)`, retaining each limit's own percentage and reset timestamp. Numbered labels skip names already present in the report. Consumers can use these labels directly, without parsing the terminal report or renaming windows themselves.
 
 Claude's Fable allowance adds a `windows` entry labeled `Wk Fable`. When Claude reports Fable reset grants, `resets` also includes a scope breakdown:
 

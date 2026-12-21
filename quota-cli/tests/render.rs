@@ -446,6 +446,26 @@ fn json_records_keep_every_field_and_say_why_a_login_has_no_numbers() {
 }
 
 #[test]
+fn json_reports_a_single_codex_weekly_limit_without_a_placeholder() {
+    use quota_core::codex::local_usage::normalize_usage_response;
+    use serde_json::json;
+
+    let raw = json!({"rate_limit": {
+        "primary_window": {"used_percent": 60, "limit_window_seconds": 604800, "reset_at": NOW + 3600},
+        "secondary_window": null
+    }});
+    let account = AccountReport {
+        provider: "codex",
+        ..report(None, Ok(normalize_usage_response(&raw, None)))
+    };
+    let value = serde_json::to_value(usage_record(&account)).expect("json");
+    assert_eq!(
+        value["windows"],
+        json!([{"label": "Wk", "remainingPercent": 40, "resetAt": NOW + 3600}])
+    );
+}
+
+#[test]
 fn json_keeps_both_codex_weekly_limits_with_distinct_labels() {
     use quota_core::codex::local_usage::normalize_usage_response;
     use serde_json::json;
