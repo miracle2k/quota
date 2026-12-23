@@ -1,0 +1,2 @@
+# The CLI emits the embedded catalog verbatim on every platform.
+quota-core/data/prices.json text eol=lf

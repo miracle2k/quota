@@ -32,4 +32,5 @@ tokio = { version = "1", features = ["macros", "process", "rt-multi-thread", "ti
 toml = { version = "1.1.8", default-features = false, features = ["parse", "serde"] }
 
 [dev-dependencies]
+boon = "0.6"
 tempfile = "3"

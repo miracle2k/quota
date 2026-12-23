@@ -149,6 +149,8 @@ The first line identifies the provider, account label, and email. Each quota win
 
 It covers Claude, Codex, Cursor, Antigravity, Grok, and Kiro. GitHub Copilot is desktop-only for now. Every reader is strictly read-only: nothing is refreshed, rewritten, or rotated, because those tokens back your own agent sessions.
 
+This fork includes an offline model price catalog. Run `quota-cli prices` to check the date and coverage, or `quota-cli prices --json` to export all rates and terms. Prices update with CLI releases. See the [JSON contract and maintenance instructions](quota-cli/README.md#model-prices) for how to check or update prices.
+
 See [`quota-cli/README.md`](quota-cli/README.md) for the full command reference and where each provider's credentials come from. The shared provider logic is published separately as [`quota-core`](https://crates.io/crates/quota-core).
 
 ## Herdr Plugin

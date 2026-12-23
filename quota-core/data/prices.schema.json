@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Quota model prices v1",
+  "type": "object",
+  "required": ["schema_version", "data_date", "providers"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "data_date": { "$ref": "#/$defs/date" },
+    "providers": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/provider" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^\\S+$" },
+    "date": { "type": "string", "format": "date" },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "format": "uri", "pattern": "^https://[^/]+" }
+    },
+    "aliases": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/id" }
+    },
+    "provider": {
+      "type": "object",
+      "required": ["models"],
+      "properties": {
+        "models": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/model" }
+        },
+        "model_aliases": { "$ref": "#/$defs/aliases" },
+        "speed_aliases": { "$ref": "#/$defs/aliases" },
+        "promotions": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/promotion" }
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": ["api_usd", "checked", "sources"],
+      "dependentRequired": { "credit_multipliers": ["purchased_credits"] },
+      "properties": {
+        "api_usd": { "$ref": "#/$defs/api_usd" },
+        "long_context": {
+          "type": "object",
+          "required": ["above_input_tokens", "api_usd"],
+          "properties": {
+            "above_input_tokens": { "type": "integer", "minimum": 1 },
+            "api_usd": { "$ref": "#/$defs/api_usd" }
+          }
+        },
+        "purchased_credits": {
+          "description": "Standard speed, purchased credits per million tokens.",
+          "$ref": "#/$defs/rates"
+        },
+        "credit_multipliers": { "$ref": "#/$defs/multipliers" },
+        "subscription_multipliers": { "$ref": "#/$defs/multipliers" },
+        "promotions": {
+          "description": "Keys in the same provider's promotions map.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
+        },
+        "note": { "type": "string", "minLength": 1 },
+        "checked": { "$ref": "#/$defs/date" },
+        "sources": { "$ref": "#/$defs/sources" }
+      }
+    },
+    "rates": {
+      "type": "object",
+      "required": ["input", "cached_input", "output"],
+      "properties": {
+        "input": { "type": "number", "minimum": 0 },
+        "cached_input": { "type": "number", "minimum": 0 },
+        "output": { "type": "number", "minimum": 0 }
+      }
+    },
+    "api_usd": {
+      "description": "API rates in USD per million tokens, keyed by speed.",
+      "type": "object",
+      "required": ["standard"],
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/rates" }
+    },
+    "multipliers": {
+      "description": "Factors relative to Standard on this model, keyed by speed.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+    },
+    "promotion": {
+      "type": "object",
+      "required": ["speed", "through", "terms", "checked", "sources"],
+      "properties": {
+        "speed": { "$ref": "#/$defs/id" },
+        "through": { "$ref": "#/$defs/date" },
+        "time_zone": { "type": "string", "minLength": 1 },
+        "terms": { "type": "string", "minLength": 1 },
+        "checked": { "$ref": "#/$defs/date" },
+        "sources": { "$ref": "#/$defs/sources" }
+      }
+    }
+  }
+}
