@@ -1,0 +1,592 @@
+{
+  "schema_version": 1,
+  "data_date": "2026-12-23",
+  "providers": {
+    "openai": {
+      "speed_aliases": {
+        "priority": "fast"
+      },
+      "promotions": {
+        "business_fast": {
+          "speed": "fast",
+          "through": "2026-12-31",
+          "terms": "ChatGPT Business Standard and Premium seats use the Standard rate for included usage and workspace credits on supported models. General Fast multipliers apply afterward. API rates are unaffected.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://learn.chatgpt.com/docs/pricing",
+            "https://help.openai.com/en/articles/12003714-chatgpt-business-models-and-limits"
+          ]
+        },
+        "ultrafast_6_2": {
+          "speed": "ultrafast",
+          "through": "2027-02-28",
+          "time_zone": "America/Los_Angeles",
+          "terms": "The listed API prices and eligible purchased-credit and Enterprise pay-as-you-go rates are 3 times Standard through this date. From March 1, 2027 they are 6 times Standard. Included usage stays at 6 times Standard.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing",
+            "https://learn.chatgpt.com/docs/pricing"
+          ]
+        }
+      },
+      "models": {
+        "gpt-6.3-astra": {
+          "api_usd": {
+            "standard": { "input": 8, "cached_input": 0.4, "output": 40 },
+            "fast": { "input": 16, "cached_input": 0.8, "output": 80 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 16, "cached_input": 0.8, "output": 60 },
+              "fast": { "input": 32, "cached_input": 1.6, "output": 120 }
+            }
+          },
+          "purchased_credits": { "input": 200, "cached_input": 10, "output": 1000 },
+          "credit_multipliers": { "fast": 2 },
+          "subscription_multipliers": { "fast": 2 },
+          "promotions": ["business_fast"],
+          "note": "Ultrafast is unavailable.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing",
+            "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+            "https://learn.chatgpt.com/docs/pricing"
+          ]
+        },
+        "gpt-6.2-sol": {
+          "api_usd": {
+            "standard": { "input": 2, "cached_input": 0.1, "output": 10 },
+            "fast": { "input": 4, "cached_input": 0.2, "output": 20 },
+            "ultrafast": { "input": 6, "cached_input": 0.3, "output": 30 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 4, "cached_input": 0.2, "output": 15 },
+              "fast": { "input": 8, "cached_input": 0.4, "output": 30 },
+              "ultrafast": { "input": 12, "cached_input": 0.6, "output": 45 }
+            }
+          },
+          "purchased_credits": { "input": 50, "cached_input": 2.5, "output": 250 },
+          "credit_multipliers": { "fast": 2, "ultrafast": 3 },
+          "subscription_multipliers": { "fast": 2, "ultrafast": 6 },
+          "promotions": ["business_fast", "ultrafast_6_2"],
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing",
+            "https://learn.chatgpt.com/docs/pricing"
+          ]
+        },
+        "gpt-6.2-astra": {
+          "api_usd": {
+            "standard": { "input": 8, "cached_input": 0.4, "output": 40 },
+            "fast": { "input": 16, "cached_input": 0.8, "output": 80 },
+            "ultrafast": { "input": 24, "cached_input": 1.2, "output": 120 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 16, "cached_input": 0.8, "output": 60 },
+              "fast": { "input": 32, "cached_input": 1.6, "output": 120 },
+              "ultrafast": { "input": 48, "cached_input": 2.4, "output": 180 }
+            }
+          },
+          "purchased_credits": { "input": 200, "cached_input": 10, "output": 1000 },
+          "credit_multipliers": { "fast": 2, "ultrafast": 3 },
+          "subscription_multipliers": { "fast": 2, "ultrafast": 6 },
+          "promotions": ["business_fast", "ultrafast_6_2"],
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing",
+            "https://learn.chatgpt.com/docs/pricing"
+          ]
+        },
+        "gpt-6.1-terra": {
+          "api_usd": {
+            "standard": { "input": 1, "cached_input": 0.05, "output": 5 },
+            "fast": { "input": 2, "cached_input": 0.1, "output": 10 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 2, "cached_input": 0.1, "output": 7.5 },
+              "fast": { "input": 4, "cached_input": 0.2, "output": 15 }
+            }
+          },
+          "purchased_credits": { "input": 25, "cached_input": 1.25, "output": 125 },
+          "credit_multipliers": { "fast": 2 },
+          "subscription_multipliers": { "fast": 2.5 },
+          "promotions": ["business_fast"],
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing",
+            "https://learn.chatgpt.com/docs/pricing"
+          ]
+        },
+        "gpt-6.1-sol": {
+          "api_usd": {
+            "standard": { "input": 2, "cached_input": 0.1, "output": 10 },
+            "fast": { "input": 4, "cached_input": 0.2, "output": 20 },
+            "ultrafast": { "input": 12, "cached_input": 0.6, "output": 60 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 4, "cached_input": 0.2, "output": 15 },
+              "fast": { "input": 8, "cached_input": 0.4, "output": 30 },
+              "ultrafast": { "input": 24, "cached_input": 1.2, "output": 90 }
+            }
+          },
+          "purchased_credits": { "input": 50, "cached_input": 2.5, "output": 250 },
+          "credit_multipliers": { "fast": 2, "ultrafast": 6 },
+          "subscription_multipliers": { "fast": 2.5, "ultrafast": 8 },
+          "promotions": ["business_fast"],
+          "note": "Included ChatGPT and Codex subscription usage has no long-context surcharge.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing",
+            "https://learn.chatgpt.com/docs/pricing"
+          ]
+        },
+        "gpt-6-sol": {
+          "api_usd": {
+            "standard": { "input": 2, "cached_input": 0.2, "output": 10 },
+            "fast": { "input": 4, "cached_input": 0.4, "output": 20 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 4, "cached_input": 0.4, "output": 15 },
+              "fast": { "input": 8, "cached_input": 0.8, "output": 30 }
+            }
+          },
+          "purchased_credits": { "input": 50, "cached_input": 5, "output": 250 },
+          "credit_multipliers": { "fast": 2 },
+          "subscription_multipliers": { "fast": 2.5 },
+          "promotions": ["business_fast"],
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing",
+            "https://learn.chatgpt.com/docs/pricing"
+          ]
+        },
+        "gpt-6-luna": {
+          "api_usd": {
+            "standard": { "input": 0.1, "cached_input": 0.01, "output": 0.5 },
+            "fast": { "input": 0.2, "cached_input": 0.02, "output": 1 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 0.2, "cached_input": 0.02, "output": 0.75 },
+              "fast": { "input": 0.4, "cached_input": 0.04, "output": 1.5 }
+            }
+          },
+          "purchased_credits": { "input": 2.5, "cached_input": 0.25, "output": 12.5 },
+          "credit_multipliers": { "fast": 2 },
+          "subscription_multipliers": { "fast": 2.5 },
+          "promotions": ["business_fast"],
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing",
+            "https://learn.chatgpt.com/docs/pricing"
+          ]
+        },
+        "gpt-6-astra": {
+          "api_usd": {
+            "standard": { "input": 10, "cached_input": 1, "output": 50 },
+            "fast": { "input": 20, "cached_input": 2, "output": 100 },
+            "ultrafast": { "input": 60, "cached_input": 6, "output": 300 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 20, "cached_input": 2, "output": 75 },
+              "fast": { "input": 40, "cached_input": 4, "output": 150 },
+              "ultrafast": { "input": 120, "cached_input": 12, "output": 450 }
+            }
+          },
+          "purchased_credits": { "input": 250, "cached_input": 25, "output": 1250 },
+          "credit_multipliers": { "fast": 2, "ultrafast": 6 },
+          "subscription_multipliers": { "fast": 2.5, "ultrafast": 8 },
+          "promotions": ["business_fast"],
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing",
+            "https://learn.chatgpt.com/docs/pricing"
+          ]
+        },
+        "gpt-5.6-terra": {
+          "api_usd": {
+            "standard": { "input": 2, "cached_input": 0.2, "output": 12 },
+            "fast": { "input": 4, "cached_input": 0.4, "output": 24 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 4, "cached_input": 0.4, "output": 18 },
+              "fast": { "input": 8, "cached_input": 0.8, "output": 36 }
+            }
+          },
+          "purchased_credits": { "input": 50, "cached_input": 5, "output": 300 },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing",
+            "https://learn.chatgpt.com/docs/pricing"
+          ]
+        },
+        "gpt-5.6-sol": {
+          "api_usd": {
+            "standard": { "input": 5, "cached_input": 0.5, "output": 30 },
+            "fast": { "input": 10, "cached_input": 1, "output": 60 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 10, "cached_input": 1, "output": 45 },
+              "fast": { "input": 20, "cached_input": 2, "output": 90 }
+            }
+          },
+          "purchased_credits": { "input": 125, "cached_input": 12.5, "output": 750 },
+          "note": "These regular rates replace the API promotion that ended 2026-11-30. The separate purchased-credit promotion has also ended.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing",
+            "https://learn.chatgpt.com/docs/pricing"
+          ]
+        },
+        "gpt-5.6-luna": {
+          "api_usd": {
+            "standard": { "input": 0.2, "cached_input": 0.02, "output": 1.2 },
+            "fast": { "input": 0.4, "cached_input": 0.04, "output": 2.4 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 0.4, "cached_input": 0.04, "output": 1.8 },
+              "fast": { "input": 0.8, "cached_input": 0.08, "output": 3.6 }
+            }
+          },
+          "purchased_credits": { "input": 5, "cached_input": 0.5, "output": 30 },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing",
+            "https://learn.chatgpt.com/docs/pricing"
+          ]
+        },
+        "gpt-5.5": {
+          "api_usd": {
+            "standard": { "input": 5, "cached_input": 0.5, "output": 30 },
+            "fast": { "input": 12.5, "cached_input": 1.25, "output": 75 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 10, "cached_input": 1, "output": 45 }
+            }
+          },
+          "note": "No Fast API rate is listed for long context.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing"
+          ]
+        },
+        "gpt-5.4-nano": {
+          "api_usd": {
+            "standard": { "input": 0.2, "cached_input": 0.02, "output": 1.25 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing"
+          ]
+        },
+        "gpt-5.4-mini": {
+          "api_usd": {
+            "standard": { "input": 0.75, "cached_input": 0.075, "output": 4.5 },
+            "fast": { "input": 1.5, "cached_input": 0.15, "output": 9 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing"
+          ]
+        },
+        "gpt-5.4": {
+          "api_usd": {
+            "standard": { "input": 2.5, "cached_input": 0.25, "output": 15 },
+            "fast": { "input": 5, "cached_input": 0.5, "output": 30 }
+          },
+          "long_context": {
+            "above_input_tokens": 272000,
+            "api_usd": {
+              "standard": { "input": 5, "cached_input": 0.5, "output": 22.5 }
+            }
+          },
+          "note": "No Fast API rate is listed for long context.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing"
+          ]
+        },
+        "gpt-5.3-codex": {
+          "api_usd": {
+            "standard": { "input": 1.75, "cached_input": 0.175, "output": 14 },
+            "fast": { "input": 3.5, "cached_input": 0.35, "output": 28 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing"
+          ]
+        },
+        "gpt-5.2": {
+          "api_usd": {
+            "standard": { "input": 1.75, "cached_input": 0.175, "output": 14 },
+            "fast": { "input": 3.5, "cached_input": 0.35, "output": 28 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing"
+          ]
+        },
+        "gpt-5.1": {
+          "api_usd": {
+            "standard": { "input": 1.25, "cached_input": 0.125, "output": 10 },
+            "fast": { "input": 2.5, "cached_input": 0.25, "output": 20 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/pricing"
+          ]
+        },
+        "gpt-5": {
+          "api_usd": {
+            "standard": { "input": 1.25, "cached_input": 0.125, "output": 10 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://developers.openai.com/api/docs/models/gpt-5"
+          ]
+        }
+      }
+    },
+    "anthropic": {
+      "model_aliases": {
+        "claude-opus-4-5": "claude-opus-4-5-20251101",
+        "claude-sonnet-4-5": "claude-sonnet-4-5-20250929",
+        "claude-haiku-4-5": "claude-haiku-4-5-20251001"
+      },
+      "models": {
+        "claude-fable-5-2": {
+          "api_usd": {
+            "standard": { "input": 8, "cached_input": 0.2, "output": 40 },
+            "fast": { "input": 16, "cached_input": 0.4, "output": 80 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing",
+            "https://platform.claude.com/docs/en/build-with-claude/fast-mode"
+          ]
+        },
+        "claude-mythos-5-2": {
+          "api_usd": {
+            "standard": { "input": 8, "cached_input": 0.2, "output": 40 },
+            "fast": { "input": 16, "cached_input": 0.4, "output": 80 }
+          },
+          "note": "Limited availability.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing",
+            "https://platform.claude.com/docs/en/build-with-claude/fast-mode"
+          ]
+        },
+        "claude-fable-5-1": {
+          "api_usd": {
+            "standard": { "input": 10, "cached_input": 0.25, "output": 50 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing"
+          ]
+        },
+        "claude-mythos-5-1": {
+          "api_usd": {
+            "standard": { "input": 10, "cached_input": 0.25, "output": 50 }
+          },
+          "note": "Limited availability.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing"
+          ]
+        },
+        "claude-fable-5": {
+          "api_usd": {
+            "standard": { "input": 10, "cached_input": 1, "output": 50 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing"
+          ]
+        },
+        "claude-mythos-5": {
+          "api_usd": {
+            "standard": { "input": 10, "cached_input": 1, "output": 50 }
+          },
+          "note": "Limited availability.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing"
+          ]
+        },
+        "claude-opus-5-6": {
+          "api_usd": {
+            "standard": { "input": 4, "cached_input": 0.2, "output": 20 },
+            "fast": { "input": 8, "cached_input": 0.4, "output": 40 }
+          },
+          "note": "Fast rates apply only to Claude Models on Google Cloud managed by Anthropic. Google sets its own rates for Google-managed deployments.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing",
+            "https://platform.claude.com/docs/en/build-with-claude/fast-mode"
+          ]
+        },
+        "claude-opus-5-5": {
+          "api_usd": {
+            "standard": { "input": 4, "cached_input": 0.2, "output": 20 },
+            "fast": { "input": 8, "cached_input": 0.4, "output": 40 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing",
+            "https://platform.claude.com/docs/en/build-with-claude/fast-mode"
+          ]
+        },
+        "claude-opus-5": {
+          "api_usd": {
+            "standard": { "input": 5, "cached_input": 0.5, "output": 25 },
+            "fast": { "input": 10, "cached_input": 1, "output": 50 }
+          },
+          "note": "Fast mode is in research preview.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing",
+            "https://platform.claude.com/docs/en/build-with-claude/fast-mode"
+          ]
+        },
+        "claude-opus-4-8": {
+          "api_usd": {
+            "standard": { "input": 5, "cached_input": 0.5, "output": 25 }
+          },
+          "note": "Fast mode was removed on 2026-11-30.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing",
+            "https://code.claude.com/docs/en/fast-mode"
+          ]
+        },
+        "claude-opus-4-7": {
+          "api_usd": {
+            "standard": { "input": 5, "cached_input": 0.5, "output": 25 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing"
+          ]
+        },
+        "claude-opus-4-6": {
+          "api_usd": {
+            "standard": { "input": 5, "cached_input": 0.5, "output": 25 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing"
+          ]
+        },
+        "claude-opus-4-5-20251101": {
+          "api_usd": {
+            "standard": { "input": 5, "cached_input": 0.5, "output": 25 }
+          },
+          "note": "Deprecated. Claude API retirement is scheduled for 2027-01-22.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing",
+            "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+          ]
+        },
+        "claude-sonnet-5-6": {
+          "api_usd": {
+            "standard": { "input": 2, "cached_input": 0.1, "output": 10 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing"
+          ]
+        },
+        "claude-sonnet-5-5": {
+          "api_usd": {
+            "standard": { "input": 2, "cached_input": 0.1, "output": 10 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing"
+          ]
+        },
+        "claude-sonnet-5": {
+          "api_usd": {
+            "standard": { "input": 2, "cached_input": 0.2, "output": 10 }
+          },
+          "note": "The introductory rate became the standard rate.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing"
+          ]
+        },
+        "claude-sonnet-4-6": {
+          "api_usd": {
+            "standard": { "input": 3, "cached_input": 0.3, "output": 15 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing"
+          ]
+        },
+        "claude-sonnet-4-5-20250929": {
+          "api_usd": {
+            "standard": { "input": 3, "cached_input": 0.3, "output": 15 }
+          },
+          "note": "Retired from the Claude API on 2026-11-30. These are historical reference rates.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing",
+            "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+          ]
+        },
+        "claude-haiku-5-5": {
+          "api_usd": {
+            "standard": { "input": 0.1, "cached_input": 0.01, "output": 0.5 }
+          },
+          "long_context": {
+            "above_input_tokens": 100000,
+            "api_usd": {
+              "standard": { "input": 0.5, "cached_input": 0.05, "output": 2.5 }
+            }
+          },
+          "note": "Prompt length includes cache reads and writes. The higher rate applies to the entire request.",
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing"
+          ]
+        },
+        "claude-haiku-4-5-20251001": {
+          "api_usd": {
+            "standard": { "input": 1, "cached_input": 0.1, "output": 5 }
+          },
+          "checked": "2026-12-23",
+          "sources": [
+            "https://platform.claude.com/docs/en/about-claude/pricing",
+            "https://platform.claude.com/docs/en/about-claude/model-deprecations"
+          ]
+        }
+      }
+    }
+  }
+}

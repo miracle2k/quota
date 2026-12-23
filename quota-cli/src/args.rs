@@ -20,6 +20,9 @@ pub enum Command {
         all: bool,
         providers: Vec<String>,
     },
+    Prices {
+        json: bool,
+    },
     AccountsList {
         json: bool,
     },
@@ -56,6 +59,8 @@ Usage:
   quota-cli usage [--json] [--all] [PROVIDER...]
                                      Print current usage, for some providers only
                                      when named (claude, codex, cursor, ...)
+  quota-cli prices [--json]          Summarize bundled model prices or print
+                                     the full offline catalog as JSON
   quota-cli accounts [list] [--json] List every login found for providers that
                                      can have several accounts
   quota-cli accounts add claude|codex LABEL [--device-auth]
@@ -124,6 +129,11 @@ pub fn parse_args(argv: &[String]) -> Result<Command, String> {
                 providers,
             })
         }
+        "prices" => match &argv[1..] {
+            [] => Ok(Command::Prices { json: false }),
+            [flag] if flag == "--json" => Ok(Command::Prices { json: true }),
+            _ => Err("prices accepts only --json".to_string()),
+        },
         "accounts" => parse_accounts(&argv[1..]),
         "herdr" => match argv.get(1).map(String::as_str) {
             Some("report") => {

@@ -20,6 +20,7 @@ async fn main() {
             all,
             providers,
         } => run_usage(json, all, &providers).await,
+        Command::Prices { json } => run_prices(json),
         Command::AccountsList { json } => run_accounts_list(json).await,
         Command::AccountsAdd {
             provider,
@@ -52,6 +53,27 @@ async fn main() {
         Command::HerdrReport { force } => run_herdr_report(force).await,
         Command::HerdrWatch { interval_secs } => run_herdr_watch(interval_secs).await,
     }
+}
+
+fn run_prices(json: bool) {
+    use quota_core::prices::JSON;
+
+    if json {
+        print!("{JSON}");
+        return;
+    }
+
+    let catalog: serde_json::Value = serde_json::from_str(JSON).expect("bundled price catalog");
+    println!(
+        "Model prices for {} (schema {})",
+        catalog["data_date"].as_str().expect("catalog date"),
+        catalog["schema_version"]
+    );
+    for (provider, data) in catalog["providers"].as_object().expect("catalog providers") {
+        let models = data["models"].as_object().expect("provider models");
+        println!("  {provider:<12} {} models", models.len());
+    }
+    println!("Run `quota-cli prices --json` for rates per million tokens and terms.");
 }
 
 /// Print a command's outcome and exit non-zero when it failed.

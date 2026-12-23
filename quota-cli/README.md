@@ -143,6 +143,53 @@ The top-level `available` remains the total across all scopes, and `expiresAt` i
 
 The command exits non-zero only when no login at all could report, since one signed-out provider on an otherwise working machine is not a failure.
 
+## Model prices
+
+`quota-cli prices` shows the catalog date and the number of models per provider. Add `--json` to export the whole catalog. Both commands work offline without a login, account config or API key.
+
+The `quota-cli-v0.2.7` tag predates this command. To try it from a checkout, run `cargo run --locked --manifest-path quota-cli/Cargo.toml -- prices` from the repository root.
+
+```bash
+quota-cli prices
+quota-cli prices --json | jq '.providers.openai.models["gpt-6.2-sol"]'
+quota-cli prices --json | jq '.providers.anthropic.models["claude-haiku-5-5"].long_context'
+```
+
+### JSON contract
+
+The command writes one UTF-8 JSON object to stdout. The [catalog](../quota-core/data/prices.json) and [JSON Schema](../quota-core/data/prices.schema.json) are bundled in `quota-core` as `prices::JSON` and `prices::SCHEMA`.
+
+* `schema_version` is the integer `1`. Ignore unknown fields and keys you do not use. Breaking changes require a new schema version.
+* `data_date` is the date of this edition. All dates use `YYYY-MM-DD`. Each model and promotion has its own `checked` date and a nonempty `sources` array of provider URLs.
+* `providers` is keyed by provider ID (`openai` or `anthropic` today). Each provider has a `models` object keyed by exact, case-sensitive model ID. The optional `model_aliases` and `speed_aliases` objects map an alternate spelling to a key in the same provider.
+
+Every rate contains `input` (uncached), `cached_input` (cache reads) and `output`, each per **one million tokens**. Only `api_usd` is in US dollars. The model fields have these meanings.
+
+| Field | How to read it |
+| --- | --- |
+| `api_usd` | Rates by speed. `standard` is required. Use `fast` or `ultrafast` only when listed. OpenAI's `priority` maps to `fast`. |
+| `long_context` | When total input tokens **exceed** `above_input_tokens`, use this object's `api_usd` for the whole request, including output. Count cached input toward the threshold. At the threshold use the base table. A missing speed in the higher tier has no quoted rate there. |
+| `purchased_credits` | Standard-speed credits per million tokens. |
+| `credit_multipliers` | Factors keyed by speed. Multiply each purchased-credit rate by the factor for the selected speed. |
+| `subscription_multipliers` | Factors keyed by speed for included usage relative to Standard on that model. Never derive these from credits or API prices. |
+| `promotions` | Array of keys into the provider's `promotions` object. Check each offer's `speed`, `terms`, inclusive end date `through` and optional IANA `time_zone`. The terms identify eligible plans, which rates include a discount and what changes after expiry. |
+| `note` | Model-specific conditions, including deployment restrictions and retired models. |
+
+Fields other than `api_usd`, `checked` and `sources` on a model are optional. A missing rate or factor means the price for that billing method is unknown. Keep unknown speeds and unresolved models unpriced. A rate does not establish that a model is available on an account. These references exclude cache writes, tools, batch discounts and regional surcharges.
+
+For Claude 4.5, use the explicit alias map to find the dated ID. Do not strip arbitrary dates or provider prefixes. Agent choices like `opus`, `sonnet`, `haiku`, `fable`, `mythos` and `default` can change. Resolve them only when the agent identifies one known version. For example, an `opus` choice labeled “Opus 5.6” identifies `claude-opus-5-6`. A bare “Opus” or conflicting choices give no price. Keep sending the original choice to the agent.
+
+### Refresh and check prices
+
+Prices change with CLI releases. After upgrading, run `quota-cli prices` to check the edition. Consumers can cache `prices --json` and refresh when the binary changes. Replace the cache only after a successful exit, a supported schema version and a valid document. Keep the last good copy on failure. The CLI never changes prices with the clock. Check promotion dates even in cached data and avoid applying expired discounts.
+
+Maintain rates in one file, `quota-core/data/prices.json`. Check each changed model against its source URLs, including context thresholds, speed tables, credits and promotion deadlines. Update the `checked` date on each verified entry, the edition's `data_date` and any affected tests. For format changes, update the schema and this contract together. From the repository root, validate the schema and compare the export with the file.
+
+```bash
+cargo test --locked --manifest-path quota-cli/Cargo.toml --test prices
+cargo run --quiet --locked --manifest-path quota-cli/Cargo.toml -- prices --json | cmp - quota-core/data/prices.json
+```
+
 ## More accounts
 
 `usage` reports every Claude, Codex, Antigravity and Z.ai account it can find, from these places:

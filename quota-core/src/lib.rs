@@ -5,6 +5,7 @@ pub mod fs_util;
 pub(crate) mod http_error;
 pub mod local_paths;
 pub mod pi;
+pub mod prices;
 pub mod providers;
 pub mod usage;
 pub mod antigravity;
