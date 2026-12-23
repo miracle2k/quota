@@ -4,6 +4,15 @@ All notable changes to this project will be documented here.
 
 ## Unreleased
 
+## quota-cli 0.2.8 - December 23, 2026
+
+### 🖥️ quota-cli
+
+- `quota-cli prices` reports the date and coverage of a bundled model price catalog. `quota-cli prices --json` exports the full catalog for other tools: API rates by speed, long-context rates, purchased credits, promotions and the source of each price. It works offline and needs no login. The README describes the JSON contract.
+- `quota-cli accounts switch claude|codex <label>` changes the account that Claude Code or Codex uses. It saves newer tokens of the outgoing account first, and refuses to overwrite a login it does not know unless you pass `--adopt <label>` or `--force`.
+- `usage` renews a login once when the active account is also a saved account, and copies the new tokens to the saved one. Two renewals could use up the same single-use token before.
+- Codex limits without a duration, percentage and reset time are left out. They appeared as an empty second window, for example `Wk (2)`.
+
 ## quota-cli 0.2.6 - November 29, 2026
 
 ### 🖥️ quota-cli
