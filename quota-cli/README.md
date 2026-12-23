@@ -13,7 +13,7 @@ It is part of [Quota](https://github.com/pinkpixel-dev/quota), a desktop app tha
 Builds of this fork are available from [miracle2k/quota's CLI releases](https://github.com/miracle2k/quota/releases). Choose the archive for your platform and put `quota-cli` on your `PATH`. To install this fork from source:
 
 ```bash
-cargo install --locked --git https://github.com/miracle2k/quota --tag quota-cli-v0.2.7 quota-cli
+cargo install --locked --git https://github.com/miracle2k/quota --tag quota-cli-v0.2.8 quota-cli
 ```
 
 The upstream crates.io package is also available:
@@ -145,9 +145,7 @@ The command exits non-zero only when no login at all could report, since one sig
 
 ## Model prices
 
-`quota-cli prices` shows the catalog date and the number of models per provider. Add `--json` to export the whole catalog. Both commands work offline without a login, account config or API key.
-
-The `quota-cli-v0.2.7` tag predates this command. To try it from a checkout, run `cargo run --locked --manifest-path quota-cli/Cargo.toml -- prices` from the repository root.
+`quota-cli prices` shows the catalog date and the number of models per provider. Add `--json` to export the whole catalog. Both commands work offline without a login, account config or API key. They are available since 0.2.8.
 
 ```bash
 quota-cli prices
